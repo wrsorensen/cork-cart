@@ -1,7 +1,7 @@
 // Cork & Cart - Cloudflare Worker API (v0.1.0)
 // Static frontend is served from /public by the assets binding; this Worker only handles /api/*.
 
-const VERSION = '0.1.10';
+const VERSION = '0.1.11';
 const MAX_USERS = 2;
 const enc = new TextEncoder();
 
@@ -214,17 +214,60 @@ async function readLabel(env, bytes, mediaType) {
   return cleanDraft(parsed);
 }
 
-const SHOP_SYSTEM = `You help add ONE item to a household shopping list from a photo of a product, box, bottle or package.
+const SHOP_SYSTEM = `You help add ONE item to a household shopping list from a photo of a product, box, bottle or package (or sometimes just its barcode).
 Reply with ONLY one JSON object, no prose, no code fences:
-{"kind":"product|unknown","name":string|null,"note":string|null}
+{"name":string|null,"barcode":string|null,"package_visible":boolean,"note":string|null}
 Rules:
-- name: a SHORT generic shopping-list name, 1 to 4 words, in Title Case (for example "Pineapple Juice", "Greek Yogurt", "Paper Towels"). No brand, size, flavor description or marketing text. Keep a brand only when it is the product itself (for example "Cheerios").
-- If several products are visible, name only the most prominent one.
-- If you cannot tell what the product is, use kind "unknown", name null, and a short note.`;
+- name: a SHORT generic shopping-list name, 1 to 4 words, in Title Case (for example "Pineapple Juice", "Greek Yogurt", "Paper Towels"). No brand, size, flavor description or marketing text. Keep a brand only when it is the product itself (for example "Cheerios"). Use null if you cannot tell what the product is.
+- barcode: the digits printed under a UPC/EAN barcode if you can read them clearly (digits only, no spaces), otherwise null. Never guess digits.
+- package_visible: true if the front or body of the product or package is clearly in the photo; false if the photo is mostly just a barcode or label strip where you could not show someone what the product looks like.
+- If several products are visible, describe only the most prominent one.
+- note: a short reason only when name is null.`;
 
 function cleanShopScan(d) {
   const name = str(d.name, 60);
-  return { kind: name && d.kind === 'product' ? 'product' : 'unknown', name, note: str(d.note, 200) };
+  const barcode = typeof d.barcode === 'string' || typeof d.barcode === 'number' ? String(d.barcode).replace(/\D/g, '') : '';
+  return { name, barcode: validGtin(barcode) ? barcode : null, packageVisible: d.package_visible !== false, note: str(d.note, 200) };
+}
+
+// UPC/EAN check-digit test: catches misread digits so we never look up a wrong product.
+function validGtin(c) {
+  if (!/^(\d{8}|\d{12,14})$/.test(c)) return false;
+  const d = c.split('').map(Number);
+  const check = d.pop();
+  let sum = 0;
+  d.reverse().forEach((n, i) => (sum += n * (i % 2 === 0 ? 3 : 1)));
+  return (10 - (sum % 10)) % 10 === check;
+}
+
+// Borrow a product name + picture from Open Food Facts (free, community database). Only the barcode number is sent.
+async function lookupBarcode(env, code) {
+  const base = env.OFF_API_URL || 'https://world.openfoodfacts.org';
+  for (const c of new Set([code.length === 12 ? '0' + code : code, code])) {
+    try {
+      const r = await fetch(`${base}/api/v2/product/${c}.json?fields=product_name,generic_name,image_front_url`, {
+        headers: { 'user-agent': 'CorkCart/0.1 (private household app)' },
+        signal: AbortSignal.timeout(6000),
+      });
+      if (!r.ok) continue;
+      const j = await r.json();
+      if (j.status !== 1 || !j.product) continue;
+      const imageUrl = j.product.image_front_url || null;
+      let image = null;
+      if (imageUrl) {
+        const ir = await fetch(imageUrl, { headers: { 'user-agent': 'CorkCart/0.1 (private household app)' }, signal: AbortSignal.timeout(8000) });
+        const ct = (ir.headers.get('content-type') || '').split(';')[0];
+        if (ir.ok && ['image/jpeg', 'image/png', 'image/webp'].includes(ct)) {
+          const bytes = new Uint8Array(await ir.arrayBuffer());
+          if (bytes.length && bytes.length <= 4 * 1024 * 1024) image = { bytes, type: ct };
+        }
+      }
+      return { name: str(j.product.generic_name || j.product.product_name, 40), image };
+    } catch (e) {
+      console.error('barcode lookup failed', e.message);
+    }
+  }
+  return null;
 }
 
 async function deletePhotos(env, keys) {
@@ -444,6 +487,7 @@ route('PATCH', '/api/shop/:id', async ({ env, user, params, body }) => {
   }
   if ('qty' in body) f.qty = str(body.qty, 30);
   if ('staple' in body) f.staple = bool01(body.staple);
+  if ('notes' in body) f.notes = str(body.notes, 500);
   if ('icon' in body) f.icon = typeof body.icon === 'string' && /^[a-z0-9-]{1,30}$/.test(body.icon) ? body.icon : null;
   if ('checked' in body) {
     f.checked = bool01(body.checked);
@@ -476,21 +520,41 @@ route('POST', '/api/shop/scan', async ({ env, request }) => {
   const bytes = new Uint8Array(await request.arrayBuffer());
   if (!bytes.length) throw new HttpError(400, 'Empty image.');
   if (bytes.length > 6 * 1024 * 1024) throw new HttpError(413, 'Image too large.');
-  const photo_key = `${crypto.randomUUID()}.${ext}`;
-  await env.PHOTOS.put('labels/' + photo_key, bytes, { httpMetadata: { contentType: mediaType } });
-  let out = { kind: 'unknown', name: null, note: null };
+  let read = null;
   let warning = null;
   if (!env.ANTHROPIC_API_KEY) {
     warning = 'Photo reading is not set up yet (no Anthropic key on the server). Type the name.';
   } else {
     try {
-      out = cleanShopScan(await askJson(env, bytes, mediaType, SHOP_SYSTEM, 'What is this product? Give the short shopping-list name.'));
+      read = cleanShopScan(await askJson(env, bytes, mediaType, SHOP_SYSTEM, 'What is this product? Give the short shopping-list name.'));
     } catch (e) {
       console.error('shop scan failed', e.message);
       warning = `Couldn't read the photo (${e.message}). Type the name.`;
     }
   }
-  return { ...out, photo_key, warning };
+  let name = read?.name || null;
+  let note = read?.note || null;
+  let photo_key = null;
+  let borrowed = false;
+  const save = async (b, type) => {
+    const key = `${crypto.randomUUID()}.${{ 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[type]}`;
+    await env.PHOTOS.put('labels/' + key, b, { httpMetadata: { contentType: type } });
+    return key;
+  };
+  if (read && !read.packageVisible) {
+    // photo is just a barcode: don't keep it, borrow a real product picture instead
+    const found = read.barcode ? await lookupBarcode(env, read.barcode) : null;
+    if (found?.image) {
+      photo_key = await save(found.image.bytes, found.image.type);
+      borrowed = true;
+    }
+    if (found?.name && !name) name = found.name;
+    if (!photo_key) warning = (warning ? warning + ' ' : '') + "Couldn't find a picture for that barcode. Added the name only.";
+    if (!name && !warning) warning = "Couldn't tell what that is. Type the name.";
+  } else {
+    photo_key = await save(bytes, mediaType); // you photographed the product itself: keep your photo
+  }
+  return { name, note, photo_key, borrowed, warning };
 });
 
 // --- to-dos ---

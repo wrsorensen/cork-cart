@@ -246,11 +246,10 @@ function renderShop() {
   if (!el) return;
   const open = S.items.filter((i) => !i.checked);
   const done = S.items.filter((i) => i.checked);
-  const row = (i) => `<div class="srow ${i.checked ? 'done' : ''}">
+  const row = (i) => `<div class="srow ${i.checked ? 'done' : ''}" data-a="editShop" data-id="${i.id}">
       <button class="check" data-a="toggleShop" data-id="${i.id}" aria-label="Toggle ${esc(i.name)}"></button>
       <span class="sico ${shopIconKey(i) ? '' : 'none'}">${iconSvg(shopIconKey(i) || 'cart')}</span>
-      <div class="sname" data-a="editShop" data-id="${i.id}">${esc(i.name)}${i.qty ? ` <span class="badge">${esc(i.qty)}</span>` : ''}${i.staple ? ' <span class="star">★</span>' : ''}</div>
-      ${i.photo_key ? `<button class="ibtn pic" data-a="viewPhoto" data-k="${esc(i.photo_key)}" aria-label="Show photo of ${esc(i.name)}">${ICON.image}</button>` : ''}
+      <div class="sname">${esc(i.name)}${i.qty ? ` <span class="badge">${esc(i.qty)}</span>` : ''}${i.staple ? ' <span class="star">★</span>' : ''}</div>
       <span class="swho" title="${i.checked && i.checked_by ? 'got it' : 'added'} by ${esc(userName(i.checked && i.checked_by ? i.checked_by : i.added_by))}">${esc(initial(i.checked && i.checked_by ? i.checked_by : i.added_by))}</span></div>`;
   el.innerHTML = (open.length ? open.map(row).join('') : '<div class="empty">Nothing on the list 🎉</div>') +
     (done.length ? `<div class="section-h">In the cart (${done.length})</div>${done.map(row).join('')}` : '');
@@ -281,26 +280,35 @@ function photoItemSheet(d) {
   const list = S.lists.shop.find((l) => l.id === S.cur.shop);
   const onList = d.name && S.items.some((i) => i.name.trim().toLowerCase() === d.name.trim().toLowerCase());
   const sh = openSheet(`<div class="sheetbar"><button class="ibtn" data-a="closeSheet" aria-label="Close">${ICON.close}</button></div>
-    <img class="photo" src="/api/photo/${esc(d.photo_key)}" alt="Product photo">
+    ${d.photo_key ? `<img class="photo" src="/api/photo/${esc(d.photo_key)}" alt="Product photo">` : ''}
+    ${d.borrowed ? '<p class="drafts">Picture borrowed from Open Food Facts.</p>' : ''}
     ${d.warning ? `<div class="warnbox">${esc(d.warning)}</div>` : ''}
     ${onList ? '<p class="drafts">Already on your list. Add it again if you want a second one.</p>' : ''}
     <label class="f">Item</label><input id="p_name" type="text" value="${esc(d.name || '')}" maxlength="120" placeholder="What is it?" autocomplete="off">
     <label class="f">Quantity / note</label><input id="p_qty" type="text" maxlength="30" placeholder="optional, e.g. 2">
     <div class="actions"><button class="btn primary" data-a="addPhotoItem">Add to ${esc(list ? list.name : 'list')}</button></div>`);
-  sh.dataset.photo = d.photo_key;
+  sh.dataset.photo = d.photo_key || '';
   if (!d.name) $('#p_name').focus();
 }
 
+// H-E-B product search (one place to change if their address ever differs)
+const HEB_SEARCH = 'https://www.heb.com/search?q=';
 function editShop(id) {
   const i = S.items.find((x) => x.id === id);
   if (!i) return;
-  openSheet(`<h2>Edit item</h2>
+  const sh = openSheet(`<div class="sheetbar"><button class="ibtn" data-a="closeSheet" aria-label="Close">${ICON.close}</button><span class="grow"></span>
+      <button class="ibtn danger" data-a="delShop" data-id="${id}" aria-label="Delete">${ICON.trash}</button>
+      <button class="ibtn ok" data-a="saveShop" data-id="${id}" aria-label="Save">${ICON.check}</button></div>
+    ${i.photo_key ? `<img class="photo" src="/api/photo/${esc(i.photo_key)}" alt="Photo of ${esc(i.name)}">` : ''}
+    <a class="tbtn hebl" href="${HEB_SEARCH}${encodeURIComponent(i.name)}" target="_blank" rel="noopener">Find at H-E-B ↗</a>
     <label class="f">Item</label><input id="e_name" type="text" value="${esc(i.name)}" maxlength="120">
-    <label class="f">Quantity / note</label><input id="e_qty" type="text" value="${esc(i.qty || '')}" maxlength="30" placeholder="e.g. 2, 1 lb">
+    <label class="f">Quantity</label><input id="e_qty" type="text" value="${esc(i.qty || '')}" maxlength="30" placeholder="e.g. 2, 1 lb">
+    <label class="f">Notes</label><textarea id="e_notes" maxlength="500" placeholder="e.g. the green bottle, not the blue one">${esc(i.notes || '')}</textarea>
     <label class="f"><input type="checkbox" id="e_staple" ${i.staple ? 'checked' : ''}> ★ Staple (comes back unchecked when you clear the cart)</label>
-    <label class="f">Icon</label>
-    <div class="igrid" id="e_icons"><button type="button" class="iopt ${i.icon ? '' : 'on'}" data-a="pickIcon" data-k="auto"><small>Auto</small></button>${Object.keys(ICON_SET).filter((k) => !['tissue', 'papertowel'].includes(k)).sort().map((k) => `<button type="button" class="iopt ${i.icon === k ? 'on' : ''}" data-a="pickIcon" data-k="${k}" aria-label="${k}">${iconSvg(k, 24)}</button>`).join('')}</div>
-    <div class="actions"><button class="btn danger" data-a="delShop" data-id="${id}">Delete</button><button class="btn primary" data-a="saveShop" data-id="${id}">Save</button></div>`).dataset.icon = i.icon || 'auto';
+    <details class="fold"><summary>Icon</summary>
+      <div class="igrid" id="e_icons"><button type="button" class="iopt ${i.icon ? '' : 'on'}" data-a="pickIcon" data-k="auto"><small>Auto</small></button>${Object.keys(ICON_SET).filter((k) => !['tissue', 'papertowel'].includes(k)).sort().map((k) => `<button type="button" class="iopt ${i.icon === k ? 'on' : ''}" data-a="pickIcon" data-k="${k}" aria-label="${k}">${iconSvg(k, 24)}</button>`).join('')}</div>
+    </details>`);
+  sh.dataset.icon = i.icon || 'auto';
 }
 
 // ---------- to-dos ----------
@@ -614,6 +622,7 @@ const A = {
   authSetup: () => showAuth('setup'),
   pickUser, doLogin, doSetup,
   settings: () => openSheet(`<h2>${esc(S.me.name)}</h2><p class="drafts">Cork &amp; Cart v${esc(S.version)}${S.scanConfigured ? '' : ' · label scanning not configured'}</p>
+    <p class="drafts">Icons: Google Noto Emoji. Borrowed product pictures: Open Food Facts (CC BY-SA).</p>
     <div class="actions"><button class="btn" data-a="closeSheet">Close</button><button class="btn danger" data-a="logout">Sign out</button></div>`),
   logout: () => run(async () => { await api('/logout', { method: 'POST', body: {} }); S.me = null; await boot(); }),
 
@@ -654,11 +663,9 @@ const A = {
   addPhotoItem: () => run(async () => {
     const name = $('#p_name').value.trim();
     if (!name) { toast('Give it a name first'); return; }
-    await api('/shop', { method: 'POST', body: { list_id: S.cur.shop, name, qty: $('#p_qty').value, photo_key: document.querySelector('.sheet').dataset.photo } });
+    await api('/shop', { method: 'POST', body: { list_id: S.cur.shop, name, qty: $('#p_qty').value, photo_key: document.querySelector('.sheet').dataset.photo || null } });
     closeSheet(); toast('Added'); await refreshShop();
   }),
-  viewPhoto: (el) => openSheet(`<div class="sheetbar"><button class="ibtn" data-a="closeSheet" aria-label="Close">${ICON.close}</button></div>
-    <img class="photo big" src="/api/photo/${esc(el.dataset.k)}" alt="Product photo">`),
   editShop: (el) => editShop(Number(el.dataset.id)),
   pickIcon: (el) => {
     document.querySelector('.sheet').dataset.icon = el.dataset.k;
@@ -666,7 +673,7 @@ const A = {
   },
   saveShop: (el) => run(async () => {
     const ic = document.querySelector('.sheet').dataset.icon;
-    await api(`/shop/${el.dataset.id}`, { method: 'PATCH', body: { name: $('#e_name').value, qty: $('#e_qty').value, staple: $('#e_staple').checked, icon: ic === 'auto' ? null : ic } });
+    await api(`/shop/${el.dataset.id}`, { method: 'PATCH', body: { name: $('#e_name').value, qty: $('#e_qty').value, notes: $('#e_notes').value, staple: $('#e_staple').checked, icon: ic === 'auto' ? null : ic } });
     closeSheet(); await refreshShop();
   }),
   delShop: (el) => run(async () => { await api(`/shop/${el.dataset.id}`, { method: 'DELETE' }); closeSheet(); await refreshShop(); }),

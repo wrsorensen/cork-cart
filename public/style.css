@@ -309,3 +309,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-bottom-color: 
 .srow .ibtn.pic { width: 44px; height: 44px; color: var(--accent); }
 .srow .ibtn.pic svg { width: 20px; height: 20px; }
 .photo.big { max-height: 75dvh; }
+
+/* item card */
+.srow { cursor: pointer; }
+.hebl { display: inline-flex; align-items: center; text-decoration: none; margin: 2px 0 0; }

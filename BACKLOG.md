@@ -1,6 +1,6 @@
 # Cork & Cart backlog (not in the current build)
 
-Current version: v0.1.10. Items are in rough priority order; Will decides what is built next.
+Current version: v0.1.11. Items are in rough priority order; Will decides what is built next.
 
 ## Decided direction, waiting its turn
 1. ~~Colour cartoon-style shopping icons~~ — DONE in v0.1.8 (Google Noto Emoji, 121 icons). Windows set has no extra emoji, so no gap-filling needed. Closest-match stand-ins: toothpaste (toothbrush), spray cleaner (sponge), tissue/paper towel (roll), chips (popcorn), jar (honey pot).
@@ -16,6 +16,8 @@ Current version: v0.1.10. Items are in rough priority order; Will decides what i
    - Photos stored in R2 (free tier 10 GB); shrink before saving.
 
 ## Smaller ideas
+- Copy/share the shopping list as text (Alysha has the app, so low priority).
+- Pick your H-E-B store, then maybe show aisle/price later (searchable in the H-E-B app today).
 - Full fridge/pantry photo audit (spot everything running low from one picture). Will asked for this to wait.
 - Attach/replace a photo on an existing shopping item.
 - Several products from one photo.
