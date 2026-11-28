@@ -298,3 +298,8 @@ input:focus, select:focus, textarea:focus { outline: none; border-bottom-color: 
 /* overrides for the colored pill backgrounds (need equal specificity) */
 .pill.great, .pill.good, .pill.okay, .pill.no, .pill.none { background: none; }
 .chip { padding: 0 10px; }
+
+/* colour emoji icons (shopping list) */
+.sico img, .iopt img { display: block; }
+.sico { width: 30px; color: inherit; }
+.iopt { height: 48px; }

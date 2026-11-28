@@ -166,45 +166,57 @@ function listSheet(kind) {
 // First matching rule wins, so specific phrases come before general ones. Any item can be overridden by tapping it.
 const ICON_RULES = [
   ['toiletpaper', /toilet paper|\btp\b|bath(room)? tissue/], ['papertowel', /paper towel/], ['tissue', /tissue|kleenex/],
-  ['jar', /peanut butter|almond butter|jam\b|jelly|\bjar\b|salsa|pickle|sauce|honey|nutella|spread/],
+  ['jar', /peanut butter|almond butter|jam\b|jelly|\bjar\b|salsa|sauce|honey|nutella|spread/],
   ['pineapple', /pineapple/], ['icecream', /ice cream|gelato|popsicle|sorbet/], ['sausage', /sausage|hot dog|bratwurst|\bbrats?\b|salami|pepperoni/],
-  ['orange', /orange|clementine|tangerine|mandarin/], ['juice', /juice|lemonade|smoothie/],
-  ['apple', /apple/], ['banana', /banana/], ['lemon', /lemon|\blimes?\b/], ['grape', /grape/], ['cherry', /cherr|berry|berries/],
-  ['avocado', /avocado|guac/], ['tomato', /tomato/], ['potato', /potato|\bfries\b|tater/], ['onion', /onion|shallot|garlic/],
-  ['carrot', /carrot/], ['pepper', /pepper|jalape|chili|chile/], ['mushroom', /mushroom/],
-  ['salad', /salad|lettuce|spinach|kale|arugula|greens|cucumber/],
-  ['plant', /broccoli|cauliflower|celery|herb|basil|cilantro|parsley|asparagus|zucchini|squash|cabbage|veggie|vegetable/],
+  ['birthday', /birthday cake/], ['orange', /orange|clementine|tangerine|mandarin/], ['juice', /juice|lemonade|smoothie/],
+  ['apple', /apple/], ['banana', /banana/], ['lemon', /lemon|\blimes?\b/], ['grape', /grape/], ['strawberry', /strawberr/], ['cherry', /cherr/],
+  ['blueberry', /berry|berries/], ['watermelon', /watermelon/], ['melon', /melon|cantaloupe|honeydew/], ['pear', /\bpears?\b/],
+  ['peach', /peach|nectarine|apricot|\bplums?\b/], ['mango', /mango|papaya/], ['kiwi', /kiwi/], ['coconut', /coconut/], ['olive', /olive/],
+  ['avocado', /avocado|guac/], ['tomato', /tomato/], ['potato', /potato|\bfries\b|tater/], ['garlic', /garlic/], ['onion', /onion|shallot|scallion/],
+  ['ginger', /ginger/], ['carrot', /carrot/], ['corn', /\bcorn\b|\bcob\b/], ['bellpepper', /bell pepper|capsicum/],
+  ['pepper', /pepper|jalape|chili|chile/], ['mushroom', /mushroom/], ['cucumber', /cucumber|pickle/], ['broccoli', /broccoli|cauliflower/],
+  ['eggplant', /eggplant|aubergine/], ['leafy', /lettuce|spinach|kale|arugula|greens|cabbage|chard/], ['salad', /salad/],
+  ['plant', /celery|herb|basil|cilantro|parsley|asparagus|zucchini|squash|veggie|vegetable/],
   ['egg', /\beggs?\b/], ['cheese', /cheese|parmesan|mozzarella|feta/], ['milk', /milk|cream|half.?and.?half|creamer/],
   ['butter', /butter|margarine/], ['yogurt', /yogurt|yoghurt|kefir/],
-  ['chicken', /chicken|turkey|wings?\b|drumstick|poultry/],
-  ['meat', /beef|steak|pork|bacon|\bham\b|ground|meat|lamb|\bribs?\b|brisket/],
-  ['fish', /fish|salmon|tuna|shrimp|\bcod\b|tilapia|seafood|crab|lobster/],
-  ['bread', /bread|bagel|\bbuns?\b|toast|tortilla|\bwraps?\b|\brolls?\b|pita|naan/],
-  ['cake', /cake|brownie|muffin|pastry|donut|doughnut/], ['cookie', /cookie|cracker|biscuit/], ['candy', /candy|chocolate|\bgum\b|\bmints?\b/],
+  ['turkey', /turkey/], ['chicken', /chicken|wings?\b|drumstick|poultry/], ['bacon', /bacon/],
+  ['meat', /beef|steak|pork|\bham\b|ground|meat|lamb|\bribs?\b|brisket/],
+  ['shrimp', /shrimp|prawn/], ['crab', /\bcrab/], ['lobster', /lobster/], ['oyster', /oyster|clam|mussel/],
+  ['fish', /fish|salmon|tuna|\bcod\b|tilapia|seafood/],
+  ['bagel', /bagel/], ['croissant', /croissant/], ['pretzel', /pretzel/], ['pancakes', /pancake/], ['waffle', /waffle/],
+  ['burrito', /burrito|\bwraps?\b/], ['taco', /\btacos?\b/], ['flatbread', /pita|naan|flatbread|tortilla/], ['sandwich', /sandwich|\bsubs?\b/],
+  ['dumpling', /dumpling|pierogi|gyoza|potsticker/],
+  ['bread', /bread|\bbuns?\b|toast|\brolls?\b|baguette|sourdough|loaf|ciabatta|brioche/],
+  ['doughnut', /donut|doughnut/], ['cake', /cake|brownie|muffin|pastry/], ['cookie', /cookie|cracker|biscuit/],
+  ['chocolate', /chocolate|cocoa/], ['lollipop', /lollipop/], ['candy', /candy|\bgum\b|\bmints?\b/],
   ['pasta', /pasta|spaghetti|noodle|macaroni|ramen/], ['rice', /\brice\b|quinoa|beans?\b|lentil/],
-  ['grain', /cereal|\boats?\b|granola|flour|sugar|grain/], ['soup', /soup|broth|stock/],
-  ['chips', /chips|crisps|pretzel|popcorn|snack|\bnuts?\b|almonds?/],
+  ['grain', /cereal|\boats?\b|granola|flour|sugar|grain/], ['soup', /soup|broth|stock/], ['salt', /\bsalt\b|seasoning|spice/],
+  ['peanut', /peanut|\bnuts?\b|almond|cashew|walnut|pecan|pistachio/],
+  ['chips', /chips|crisps|popcorn|snack/],
   ['can', /\bcans?\b|canned|soda|seltzer|sparkling water|\bcola\b|coke|pepsi|tonic/],
-  ['pizza', /pizza/], ['burger', /burger|sandwich|\btacos?\b|burrito/],
-  ['coffee', /coffee|espresso|\btea\b|latte/], ['beer', /beer|\bale\b|\bipa\b|lager|stout|cider/],
-  ['champagne', /champagne|prosecco|\bcava\b|sparkling wine/],
+  ['pizza', /pizza/], ['burger', /burger/],
+  ['tea', /\btea\b|matcha/], ['coffee', /coffee|espresso|latte/], ['beer', /beer|\bale\b|\bipa\b|lager|stout|cider/],
+  ['champagne', /champagne|prosecco|\bcava\b|sparkling wine/], ['cocktail', /cocktail|margarita|mixer|vermouth/],
   ['wine', /wine|ros[eé]|merlot|cabernet|pinot|chardonnay|malbec|sauvignon|riesling/],
-  ['bottle', /vodka|whiskey|whisky|bourbon|\bgin\b|\brum\b|tequila|liquor|scotch|brandy|water|bottle/],
-  ['spray', /cleaner|spray|windex|disinfect|lysol|bleach/],
-  ['toothpaste', /toothpaste|mouthwash|floss|toothbrush/],
-  ['soap', /soap|detergent|laundry|dish|shampoo|conditioner|body wash|lotion|sanitizer/],
+  ['bottle', /vodka|whiskey|whisky|bourbon|\bgin\b|\brum\b|tequila|liquor|scotch|brandy/], ['water', /\bwater\b|bottle/], ['ice', /\bice\b/],
+  ['broom', /broom|dustpan|\bmop\b/], ['bucket', /bucket/],
+  ['spray', /cleaner|spray|windex|disinfect|lysol|bleach|sponge|scrub/],
+  ['toothpaste', /toothpaste|mouthwash|floss|toothbrush/], ['razor', /razor|shaving/],
+  ['lotion', /lotion|shampoo|conditioner|body wash|sunscreen|moisturizer/], ['soap', /soap|detergent|laundry|dish|sanitizer/],
   ['trash', /trash bag|garbage|bin liner/], ['bag', /\bbags?\b|\bfoil\b|parchment|ziploc|plastic wrap/],
-  ['bulb', /bulb|light/], ['battery', /batter(y|ies)/], ['pill', /vitamin|advil|tylenol|ibuprofen|medicine|\bmeds\b|allergy/],
-  ['bandage', /band.?aid|bandage/], ['paw', /\bdog\b|\bcat\b|\bpet\b|treats|kibble|litter/], ['flower', /flower|bouquet/],
-  ['baby', /diaper|\bbaby\b|formula|wipes/], ['snowflake', /frozen/],
+  ['candle', /candle/], ['bulb', /bulb|light/], ['battery', /batter(y|ies)/], ['plug', /charger|cable|extension cord|\bplug\b/],
+  ['pill', /vitamin|advil|tylenol|ibuprofen|medicine|\bmeds\b|allergy/], ['bandage', /band.?aid|bandage/], ['thermometer', /thermometer/],
+  ['dog', /\bdog\b|puppy/], ['cat', /\bcat\b|kitten|litter/], ['bone', /\bbones?\b|kibble/], ['paw', /\bpet\b|treats/],
+  ['rose', /\broses?\b/], ['sunflower', /sunflower/], ['pottedplant', /potted|houseplant|succulent/], ['flower', /flower|bouquet/],
+  ['baby', /diaper|\bbaby\b|formula|wipes/], ['snowflake', /frozen/], ['gift', /\bgifts?\b|wrapping paper|greeting card/], ['balloon', /balloon|party/],
 ];
 function shopIconKey(item) {
-  if (item.icon && ICON_PATHS[item.icon]) return item.icon;
+  if (item.icon && ICON_SET[item.icon]) return item.icon;
   const n = String(item.name || '').toLowerCase();
   for (const [k, re] of ICON_RULES) if (re.test(n)) return k;
   return null;
 }
-const iconSvg = (key, size = 22) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[key]}</svg>`;
+const iconSvg = (key, size = 22) => `<img src="/emoji/${key}.svg" width="${size}" height="${size}" alt="" loading="lazy" decoding="async">`;
 
 // ---------- shopping ----------
 function showShop() {
@@ -244,7 +256,7 @@ function editShop(id) {
     <label class="f">Quantity / note</label><input id="e_qty" type="text" value="${esc(i.qty || '')}" maxlength="30" placeholder="e.g. 2, 1 lb">
     <label class="f"><input type="checkbox" id="e_staple" ${i.staple ? 'checked' : ''}> ★ Staple (comes back unchecked when you clear the cart)</label>
     <label class="f">Icon</label>
-    <div class="igrid" id="e_icons"><button type="button" class="iopt ${i.icon ? '' : 'on'}" data-a="pickIcon" data-k="auto"><small>Auto</small></button>${Object.keys(ICON_PATHS).sort().map((k) => `<button type="button" class="iopt ${i.icon === k ? 'on' : ''}" data-a="pickIcon" data-k="${k}" aria-label="${k}">${iconSvg(k, 24)}</button>`).join('')}</div>
+    <div class="igrid" id="e_icons"><button type="button" class="iopt ${i.icon ? '' : 'on'}" data-a="pickIcon" data-k="auto"><small>Auto</small></button>${Object.keys(ICON_SET).filter((k) => !['tissue', 'papertowel'].includes(k)).sort().map((k) => `<button type="button" class="iopt ${i.icon === k ? 'on' : ''}" data-a="pickIcon" data-k="${k}" aria-label="${k}">${iconSvg(k, 24)}</button>`).join('')}</div>
     <div class="actions"><button class="btn danger" data-a="delShop" data-id="${id}">Delete</button><button class="btn primary" data-a="saveShop" data-id="${id}">Save</button></div>`).dataset.icon = i.icon || 'auto';
 }
 
