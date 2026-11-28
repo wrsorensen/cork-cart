@@ -1,0 +1,15 @@
+{
+  "name": "cork-cart",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Cork & Cart - shared shopping list, to-dos, and wine/liquor ratings for two.",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:local": "wrangler d1 migrations apply cork-cart-db --local",
+    "db:remote": "wrangler d1 migrations apply cork-cart-db --remote"
+  },
+  "devDependencies": {
+    "wrangler": "^4"
+  }
+}
