@@ -180,3 +180,13 @@ label.f { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4
   transition: .25s; z-index: 50; max-width: 90vw; text-align: center;
 }
 #toast.show { opacity: 1; transform: translateX(-50%); }
+
+/* floating icon buttons (no pill / border) */
+.ibtn { flex: none; width: 48px; height: 48px; display: grid; place-items: center; border: 0; background: none; color: var(--muted); border-radius: 50%; cursor: pointer; padding: 0; }
+.ibtn:active { background: color-mix(in srgb, var(--fg) 10%, transparent); }
+.ibtn.ok { color: var(--great); }
+.ibtn.danger { color: var(--no); }
+.sheetbar { position: sticky; top: -16px; z-index: 2; display: flex; align-items: center; background: var(--bg); margin: -16px -16px 0; padding: 6px 8px; }
+.sheetbar .grow { flex: 1; }
+.scanrow { display: flex; align-items: center; gap: 4px; margin-bottom: 10px; }
+.scanrow .scanbtn { flex: 1; margin: 0; }
