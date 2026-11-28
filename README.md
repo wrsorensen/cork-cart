@@ -1,4 +1,4 @@
-# Cork & Cart — v0.1.17
+# Cork & Cart — v0.1.18
 
 Shared app for two: shopping lists (per store), recipes (screenshots or links), to-dos (per location), wine/liquor log (Rated + To Try) with label scanning and Great / Good / Okay / No ratings.
 

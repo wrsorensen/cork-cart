@@ -467,7 +467,7 @@ function recipeEditor(r, { isNew = false, warning = null, orphans = [] } = {}) {
     <a class="tbtn" id="r_open" href="${esc(r.source_url || '#')}" target="_blank" rel="noopener" ${r.source_url ? '' : 'hidden'}>Open original ↗</a>
     <button class="btn primary block" data-a="recipeShop" style="margin-top:10px">Add ingredients to shopping list</button>
     <button class="tbtn" data-a="recipePaste">📋 Paste a caption or ingredient list</button>
-    <button class="tbtn" data-a="recipeFind">🔎 Find a similar recipe online</button>
+    <button class="tbtn" id="r_findbtn" data-a="recipeFind">🔎 Find a similar recipe online</button>
     <label class="f">Ingredients (one per line)</label><div id="r_nowarn"></div><textarea id="r_ing" rows="8">${esc((r.ingredients || []).join('\n'))}</textarea>
     <label class="f">Steps (one per line)</label><textarea id="r_steps" rows="8">${esc((r.steps || []).join('\n'))}</textarea>
     <label class="f">Notes</label><textarea id="r_notes" maxlength="1000" placeholder="e.g. use less salt next time">${esc(r.notes || '')}</textarea>
@@ -477,12 +477,15 @@ function recipeEditor(r, { isNew = false, warning = null, orphans = [] } = {}) {
     <input id="r_files" type="file" accept="image/*" multiple hidden>`);
   sh.dataset.source = r.source_name || '';
   sh.dataset.description = r.description || '';
+  sh.dataset.recipeId = r.id || '';
+  sh.dataset.suggest = JSON.stringify(r.suggestions || null);
   setSheetPhotos(sh, r.photos || []);
   setSheetOrphans(sh, orphans);
   $('#r_files').addEventListener('change', async (e) => { await onRecipeFiles(e); drawCover(sh); });
   drawCover(sh);
   renderThumbs(sh);
   refreshNoWarn(sh);
+  refreshFindBtn(sh);
   sh.querySelector('#r_ing').addEventListener('input', () => refreshNoWarn(sh));
 }
 // heads-up if any ingredient is on someone's no list
@@ -501,6 +504,13 @@ function drawCover(sh) {
 
 
 // ---------- find a similar recipe online ----------
+const getSuggest = (sh) => { try { return JSON.parse(sh.dataset.suggest || 'null'); } catch { return null; } };
+function refreshFindBtn(sh) {
+  const btn = sh.querySelector('#r_findbtn');
+  if (!btn) return;
+  const n = (getSuggest(sh)?.candidates || []).length;
+  btn.textContent = n ? `🔎 Similar recipes (${n} saved)` : '🔎 Find a similar recipe online';
+}
 function finderOverlay(d) {
   S.found = d.candidates;
   const label = { 'very close': '● Very close', close: '● Close', similar: '● Similar' };
@@ -513,13 +523,38 @@ function finderOverlay(d) {
       <p class="fl muted">${esc(c.preview.join(' · '))}…</p>
       <div class="actions"><button class="btn primary" data-a="useFound" data-i="${i}">Use this recipe</button><a class="tbtn" href="${esc(c.url)}" target="_blank" rel="noopener">Open page ↗</a></div></div>`).join('');
   const skipped = d.skipped.length ? `<p class="drafts">Also found, but couldn't import automatically: ${d.skipped.map((x) => `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title || x.url)}</a>`).join(', ')}</p>` : '';
+  const when = d.found_at ? new Date(d.found_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
   openOverlay(`<div class="sheetbar"><button class="ibtn" data-a="closeOverlay" aria-label="Close">${ICON.close}</button></div>
     <h2>Similar recipes</h2>
-    <p class="drafts">These are <b>similar</b> recipes found online, not the exact one from your post. Nothing changes until you pick one.</p>
-    ${d.queries.length ? `<p class="drafts">Searched for: ${esc(d.queries.join(' · '))}</p>` : ''}
+    <p class="drafts">These are <b>similar</b> recipes found online, not the exact one from your post. Nothing changes until you pick one.${when ? ` Last search: ${esc(when)}.` : ''}</p>
+    ${d.queries.length ? `<p class="drafts">Searched for: ${esc(d.queries.slice(0, 6).join(' · '))}</p>` : ''}
     ${d.note ? `<div class="warnbox">${esc(d.note)}</div>` : ''}
     ${cards || '<div class="empty">Nothing close enough that we could import.</div>'}
-    ${skipped}`);
+    ${skipped}
+    <div class="actions"><button class="btn" data-a="findAnother">Find another recipe</button></div>
+    <button class="tbtn danger" data-a="clearFound">Clear these results</button>
+    ${d.saved === false ? '<p class="drafts">Tap ✓ to save the recipe and these results will be kept with it.</p>' : ''}`);
+}
+async function runFind(exclude = []) {
+  const sh = document.querySelector('#sheetRoot .sheet');
+  const lines = (id) => $(id).value.split('\n').map((x) => x.trim()).filter(Boolean);
+  const body = { title: $('#r_title').value.trim(), notes: $('#r_notes').value, source_url: $('#r_src').value.trim(), ingredients: lines('#r_ing'), steps: lines('#r_steps'), description: sh.dataset.description || '', photos: sheetPhotos(sh), recipe_id: sh.dataset.recipeId || null, exclude };
+  if (!body.title && !body.notes && !body.photos.length) { toast('Add a name, a note or a screenshot first'); return; }
+  busy('Searching the web… this can take up to a minute');
+  let d;
+  try { d = await api('/recipes/find', { method: 'POST', body }); } finally { busy(''); }
+  if (!sh.dataset.recipeId) { // unsaved recipe: merge in the browser and save the results with the recipe on ✓
+    const old = getSuggest(sh);
+    if (old) {
+      const seen = new Set(d.candidates.map((c) => c.url));
+      d.candidates = [...d.candidates, ...old.candidates.filter((c) => !seen.has(c.url))].slice(0, 8);
+      d.queries = [...d.queries, ...old.queries.filter((q) => !d.queries.includes(q))].slice(0, 10);
+      d.skipped = [...d.skipped, ...(old.skipped || [])].slice(0, 8);
+    }
+  }
+  sh.dataset.suggest = JSON.stringify({ queries: d.queries, candidates: d.candidates, skipped: d.skipped, note: d.note, found_at: d.found_at });
+  refreshFindBtn(sh);
+  finderOverlay(d);
 }
 
 // "2 cups flour" -> { qty: "2 cups", name: "Flour" }
@@ -914,7 +949,7 @@ const A = {
     if (!title) { toast('Give the recipe a name first'); return; }
     const body = { title, source_url: $('#r_src').value.trim() || null, source_name: sh.dataset.source || null, ingredients: lines('#r_ing'), steps: lines('#r_steps'), notes: $('#r_notes').value, photos: sheetPhotos(sh) };
     if (el.dataset.id) await api(`/recipes/${el.dataset.id}`, { method: 'PATCH', body });
-    else await api('/recipes', { method: 'POST', body });
+    else await api('/recipes', { method: 'POST', body: { ...body, suggestions: getSuggest(sh) } });
     setSheetOrphans(sh, []); // now attached to the recipe
     closeSheet(); toast('Saved'); await refreshRecipes();
   }),
@@ -950,13 +985,23 @@ const A = {
   }),
   recipeFind: () => run(async () => {
     const sh = document.querySelector('#sheetRoot .sheet');
-    const lines = (id) => $(id).value.split('\n').map((x) => x.trim()).filter(Boolean);
-    const body = { title: $('#r_title').value.trim(), notes: $('#r_notes').value, source_url: $('#r_src').value.trim(), ingredients: lines('#r_ing'), steps: lines('#r_steps'), description: sh.dataset.description || '', photos: sheetPhotos(sh) };
-    if (!body.title && !body.notes && !body.photos.length) { toast('Add a name, a note or a screenshot first'); return; }
-    busy('Searching the web… this can take up to a minute');
-    let d;
-    try { d = await api('/recipes/find', { method: 'POST', body }); } finally { busy(''); }
-    finderOverlay(d);
+    const saved = getSuggest(sh);
+    if (saved && ((saved.candidates || []).length || (saved.skipped || []).length)) { finderOverlay({ ...saved, saved: !!sh.dataset.recipeId }); return; } // show what we already found, no new search
+    await runFind([]);
+  }),
+  findAnother: () => run(async () => {
+    const sh = document.querySelector('#sheetRoot .sheet');
+    const saved = getSuggest(sh);
+    const exclude = [...(saved?.candidates || []).map((c) => c.url), ...(saved?.skipped || []).map((c) => c.url)];
+    closeOverlay();
+    await runFind(exclude);
+  }),
+  clearFound: () => run(async () => {
+    if (!confirm('Clear the saved similar-recipe results?')) return;
+    const sh = document.querySelector('#sheetRoot .sheet');
+    sh.dataset.suggest = 'null';
+    if (sh.dataset.recipeId) await api(`/recipes/${sh.dataset.recipeId}`, { method: 'PATCH', body: { suggestions: null } });
+    refreshFindBtn(sh); closeOverlay(); toast('Cleared');
   }),
   useFound: (el) => run(async () => {
     const c = S.found[Number(el.dataset.i)];

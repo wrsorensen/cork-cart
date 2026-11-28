@@ -1,7 +1,7 @@
 // Cork & Cart - Cloudflare Worker API (v0.1.0)
 // Static frontend is served from /public by the assets binding; this Worker only handles /api/*.
 
-const VERSION = '0.1.17';
+const VERSION = '0.1.18';
 const MAX_USERS = 2;
 const enc = new TextEncoder();
 
@@ -782,16 +782,16 @@ route('GET', '/api/recipes', async ({ env }) => ({
 route('GET', '/api/recipes/:id', async ({ env, params }) => {
   const r = await env.DB.prepare('SELECT * FROM recipes WHERE id=?').bind(params.id).first();
   if (!r) throw new HttpError(404, 'Not found');
-  return { recipe: { ...r, ingredients: jparse(r.ingredients), steps: jparse(r.steps), photos: jparse(r.photos) } };
+  return { recipe: { ...r, ingredients: jparse(r.ingredients), steps: jparse(r.steps), photos: jparse(r.photos), suggestions: jobj(r.suggestions) } };
 });
 route('POST', '/api/recipes', async ({ env, user, body }) => {
   const title = str(body.title, 120);
   if (!title) throw new HttpError(400, 'Give the recipe a name.');
   const t = now();
   const r = await env.DB.prepare(
-    'INSERT INTO recipes (title, source_url, source_name, description, ingredients, steps, notes, photos, added_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)'
+    'INSERT INTO recipes (title, source_url, source_name, description, ingredients, steps, notes, photos, suggestions, added_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)'
   )
-    .bind(title, normalizeUrl(body.source_url), str(body.source_name, 60), str(body.description, 300), JSON.stringify(strList(body.ingredients, 80, 200)), JSON.stringify(strList(body.steps, 60, 1000)), str(body.notes, 1000), JSON.stringify(photoList(body.photos)), user.id, t, t)
+    .bind(title, normalizeUrl(body.source_url), str(body.source_name, 60), str(body.description, 300), JSON.stringify(strList(body.ingredients, 80, 200)), JSON.stringify(strList(body.steps, 60, 1000)), str(body.notes, 1000), JSON.stringify(photoList(body.photos)), (() => { const s = cleanSuggestions(body.suggestions); return s ? JSON.stringify(s) : null; })(), user.id, t, t)
     .run();
   return { id: r.meta.last_row_id };
 });
@@ -806,6 +806,10 @@ route('PATCH', '/api/recipes/:id', async ({ env, params, body }) => {
   if ('source_url' in body) f.source_url = normalizeUrl(body.source_url);
   if ('description' in body) f.description = str(body.description, 300);
   if ('notes' in body) f.notes = str(body.notes, 1000);
+  if ('suggestions' in body) {
+    const s = cleanSuggestions(body.suggestions);
+    f.suggestions = s ? JSON.stringify(s) : null; // null clears the saved results
+  }
   if ('ingredients' in body) f.ingredients = JSON.stringify(strList(body.ingredients, 80, 200));
   if ('steps' in body) f.steps = JSON.stringify(strList(body.steps, 60, 1000));
   let removed = [];
@@ -974,6 +978,38 @@ async function askWithSearch(env, images, system, userText) {
   throw new Error('the search took too long');
 }
 
+
+const CLOSE_LABELS = ['very close', 'close', 'similar'];
+function cleanSuggestions(x) {
+  if (!x || typeof x !== 'object') return null;
+  const seen = new Set();
+  const candidates = (Array.isArray(x.candidates) ? x.candidates : [])
+    .map((c) => ({
+      url: normalizeUrl(c?.url), title: str(c?.title, 120), site: str(c?.site, 60), how_close: CLOSE_LABELS.includes(c?.how_close) ? c.how_close : 'similar',
+      matches: strList(c?.matches, 5, 120), differences: strList(c?.differences, 5, 120), ingredient_count: intOrNull(c?.ingredient_count) || 0, step_count: intOrNull(c?.step_count) || 0, preview: strList(c?.preview, 5, 120),
+    }))
+    .filter((c) => c.url && !seen.has(c.url) && seen.add(c.url))
+    .slice(0, 8);
+  const skipped = (Array.isArray(x.skipped) ? x.skipped : []).map((c) => ({ url: normalizeUrl(c?.url), title: str(c?.title, 120) })).filter((c) => c.url && !seen.has(c.url) && seen.add(c.url)).slice(0, 8);
+  if (!candidates.length && !skipped.length) return null;
+  return { queries: strList(x.queries, 10, 160), candidates, skipped, note: str(x.note, 300), found_at: num(x.found_at) || now() };
+}
+const mergeSuggestions = (fresh, old) => cleanSuggestions({
+  queries: [...(fresh.queries || []), ...(old?.queries || [])].filter((q, i, a) => a.indexOf(q) === i),
+  candidates: [...fresh.candidates, ...(old?.candidates || [])],
+  skipped: [...fresh.skipped, ...(old?.skipped || [])],
+  note: fresh.note,
+  found_at: now(),
+});
+const jobj = (s) => {
+  try {
+    const v = JSON.parse(s);
+    return v && typeof v === 'object' ? v : null;
+  } catch {
+    return null;
+  }
+};
+
 route('POST', '/api/recipes/find', async ({ env, body }) => {
   if (!env.ANTHROPIC_API_KEY) throw new HttpError(503, 'Recipe search is not set up yet (no Anthropic key on the server).');
   const title = str(body.title, 120);
@@ -990,6 +1026,8 @@ route('POST', '/api/recipes/find', async ({ env, body }) => {
     const u = new URL(url);
     clues.push(`Original link (it could not be read, but its words may help): ${u.hostname}${decodeURIComponent(u.pathname).slice(0, 200)}`);
   }
+  const exclude = [...new Set((Array.isArray(body.exclude) ? body.exclude : []).map(normalizeUrl).filter(Boolean))].slice(0, 20);
+  if (exclude.length) clues.push(`Already offered (do NOT return these again; try different search angles and different sites):\n- ${exclude.join('\n- ')}`);
   const images = [];
   for (const k of photoList(body.photos).slice(0, 4)) {
     const obj = await env.PHOTOS.get('labels/' + k);
@@ -1006,7 +1044,7 @@ route('POST', '/api/recipes/find', async ({ env, body }) => {
   const seen = new Set();
   const picks = (Array.isArray(found.candidates) ? found.candidates : [])
     .map((c) => ({ url: normalizeUrl(c?.url), title: str(c?.title, 120), how_close: ['very close', 'close', 'similar'].includes(c?.how_close) ? c.how_close : 'similar', matches: strList(c?.matches, 5, 120), differences: strList(c?.differences, 5, 120) }))
-    .filter((c) => c.url && !seen.has(c.url) && seen.add(c.url))
+    .filter((c) => c.url && !exclude.includes(c.url) && !seen.has(c.url) && seen.add(c.url))
     .slice(0, 3);
   // check each page with our own reader: only keep ones whose recipe we can really import
   const checked = await Promise.allSettled(
@@ -1019,7 +1057,16 @@ route('POST', '/api/recipes/find', async ({ env, body }) => {
   );
   const candidates = checked.filter((r) => r.status === 'fulfilled').map((r) => r.value);
   const skipped = picks.filter((c) => !candidates.some((x) => x.url === c.url)).map((c) => ({ url: c.url, title: c.title }));
-  return { queries: strList(found.queries, 6, 160), candidates, skipped, note: str(found.note, 300) };
+  const fresh = { queries: strList(found.queries, 6, 160), candidates, skipped, note: str(found.note, 300), found_at: now() };
+  // a saved recipe keeps its results (merged with earlier ones) so closing the screen never loses a search you paid for
+  const rid = intOrNull(body.recipe_id);
+  const row = rid ? await env.DB.prepare('SELECT suggestions FROM recipes WHERE id=?').bind(rid).first() : null;
+  if (row) {
+    const merged = mergeSuggestions(fresh, jobj(row.suggestions)) || { queries: fresh.queries, candidates: [], skipped: [], note: fresh.note, found_at: fresh.found_at };
+    await env.DB.prepare('UPDATE recipes SET suggestions=?, updated_at=updated_at WHERE id=?').bind(JSON.stringify(merged), rid).run();
+    return { ...merged, saved: true };
+  }
+  return { ...fresh, saved: false };
 });
 
 // --- to-dos ---
