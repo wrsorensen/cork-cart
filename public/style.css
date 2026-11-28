@@ -215,3 +215,17 @@ details.fold[open] > summary::before { transform: rotate(90deg); }
 .cbar { position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 12px); display: flex; justify-content: space-between; align-items: center; padding: 0 16px; }
 .cbar .ibtn { color: #fff; } .cbar .ibtn.ok { color: #7be495; }
 .ctxt { background: none; border: 0; color: #fff; font-weight: 700; min-height: 48px; padding: 0 12px; }
+
+/* combined search + scan bar */
+.searchrow { display: flex; align-items: center; gap: 2px; }
+.searchrow input { flex: 1; }
+.ibtn.cam { color: var(--accent); }
+
+/* verdict (scan result) */
+.verdict { padding: 6px 0 14px; }
+.vbig { font-size: 28px; font-weight: 800; line-height: 1.15; margin: 8px 0 4px; }
+.vbig.small { font-size: 18px; margin: 2px 0 8px; }
+.vbig.great { color: var(--great); } .vbig.no { color: var(--no); } .vbig.okay { color: var(--okay); } .vbig.none { color: var(--muted); }
+.vname { font-weight: 600; margin-bottom: 4px; overflow-wrap: anywhere; }
+.vnote { font-style: italic; color: var(--muted); margin: 8px 0 0; }
+.photo.small { max-height: 140px; margin-top: 8px; }

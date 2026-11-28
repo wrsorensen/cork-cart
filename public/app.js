@@ -256,6 +256,7 @@ const ICON = {
   check: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>',
   trash: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a1 1 0 001 1h8a1 1 0 001-1l1-12M9 7V4h6v3"/></svg>',
   close: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  camera: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z"/><circle cx="12" cy="13" r="3.6"/></svg>',
   image: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4.5 4 3.5 3-2.5 4 3.5"/></svg>',
 };
 const RLABEL = { great: 'Great', good: 'Good', okay: 'Okay', no: 'No' };
@@ -263,13 +264,13 @@ const SCORE = { great: 3, good: 2, okay: 1, no: -3 };
 const CAT_ICON = { wine: '🍷', spirit: '🥃', beer: '🍺', other: '🍾' };
 
 function showWine() {
-  view.innerHTML = `<div class="scanrow"><button class="btn primary scanbtn" data-a="scanCam">📷 Scan a label</button>
+  view.innerHTML = `<div class="searchrow"><input id="wineQ" type="text" placeholder="Search or scan a bottle…" value="${esc(S.wineQ)}" autocomplete="off">
+      <button class="ibtn cam" data-a="scanCam" aria-label="Scan a label with the camera">${ICON.camera}</button>
       <button class="ibtn" data-a="scanPick" aria-label="Choose a photo from your gallery">${ICON.image}</button></div>
     <input id="scanCam" type="file" accept="image/*" capture="environment" hidden>
     <input id="scanInput" type="file" accept="image/*" hidden>
-    <div class="seg">${[['tried', 'Rated'], ['wishlist', 'Wishlist']].map(([k, l]) => `<button data-a="wineSeg" data-k="${k}" class="${S.wineSeg === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-    <input id="wineQ" type="text" placeholder="Search by name, producer, grape…" value="${esc(S.wineQ)}" autocomplete="off">
-    <div class="chips" style="margin-top:8px">${[['all', 'All'], ['keep', '👍 Keepers'], ['avoid', '🚫 Avoid']].map(([k, l]) => `<button class="chip ${S.wineFilter === k ? 'on' : ''}" data-a="wineFilter" data-k="${k}">${l}</button>`).join('')}
+    <div class="seg" style="margin-top:6px">${[['tried', 'Rated'], ['wishlist', 'To Try']].map(([k, l]) => `<button data-a="wineSeg" data-k="${k}" class="${S.wineSeg === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+    <div class="chips">${[['all', 'All'], ['keep', '👍 Keepers'], ['avoid', '🚫 Avoid']].map(([k, l]) => `<button class="chip ${S.wineFilter === k ? 'on' : ''}" data-a="wineFilter" data-k="${k}">${l}</button>`).join('')}
       <button class="chip ghost" data-a="addWineManual">＋ Add by hand</button></div>
     <div id="wines"></div>`;
   $('#scanInput').addEventListener('change', onScanFile);
@@ -293,14 +294,14 @@ function renderWines() {
   const el = $('#wines');
   if (!el) return;
   const q = S.wineQ.trim().toLowerCase();
-  let list = S.wines.filter((w) => w.status === S.wineSeg);
+  let list = q ? S.wines.slice() : S.wines.filter((w) => w.status === S.wineSeg); // typing searches everything
   if (q) list = list.filter((w) => [w.name, w.producer, w.varietal, w.region, w.country, w.style].join(' ').toLowerCase().includes(q));
   if (S.wineFilter === 'keep') list = list.filter((w) => w.ratings.some((r) => r.rating === 'great' || r.rating === 'good') && !w.ratings.some((r) => r.rating === 'no')).sort((a, b) => wineScore(b) - wineScore(a));
   if (S.wineFilter === 'avoid') list = list.filter((w) => w.ratings.some((r) => r.rating === 'no'));
   el.innerHTML = list.length ? list.map((w) => `<div class="wine" data-a="openWine" data-id="${w.id}">
       <div class="ph" style="${w.photo_key ? `background-image:url('/api/photo/${esc(w.photo_key)}')` : ''}">${w.photo_key ? '' : CAT_ICON[w.category] || '🍷'}</div>
       <div class="info"><div class="t">${esc(w.name)}</div>
-      <div class="sub">${esc([w.producer, w.vintage, w.varietal].filter(Boolean).join(' · '))}</div>
+      <div class="sub">${esc([w.producer, w.vintage, w.varietal].filter(Boolean).join(' · '))}${q && w.status === 'wishlist' ? ' · <b>To Try</b>' : ''}</div>
       <div class="pills">${ratingPills(w)}</div></div></div>`).join('')
     : `<div class="empty">${q || S.wineFilter !== 'all' ? 'No matches.' : 'Nothing here yet. Scan a label to start.'}</div>`;
 }
@@ -392,7 +393,11 @@ async function onScanFile(e) {
     const blob = await renderBlob(loaded.img, crop);
     const d = await api('/wines/scan', { method: 'POST', raw: blob, type: 'image/jpeg' });
     busy('');
-    wineSheet({ ...d.draft, photo_key: d.photo_key, status: 'tried', ratings: [] }, { isNew: true, matches: d.matches, warning: d.warning });
+    const draft = { ...d.draft, photo_key: d.photo_key, status: 'tried', ratings: [] };
+    S.scanDraft = draft;
+    const read = !!(d.draft.name && !d.warning);
+    if (read && d.matches.length) matchSheet(draft, d.matches);
+    else wineSheet(draft, { isNew: true, warning: d.warning, fresh: read });
   } catch (err) {
     busy('');
     if (err.message !== 'cancel') toast(err.message);
@@ -412,19 +417,36 @@ function makeName(d) {
   if (d.vintage && !nm.includes(String(d.vintage))) parts.push(d.vintage);
   return parts.join(' ');
 }
-const STATUS_TEXT = { wishlist: 'on your wishlist', tried: 'already in your rated list' };
-const STATUS_TAB = { wishlist: 'Wishlist', tried: 'Rated' };
-function wineSheet(w, { isNew = false, matches = [], warning = null } = {}) {
+function verdict(w) {
+  const rs = w.ratings.map((r) => r.rating);
+  if (!rs.length) return { icon: '❓', text: w.status === 'wishlist' ? 'On your To Try list' : 'Not rated yet', cls: 'none' };
+  if (rs.includes('no')) return { icon: '🚫', text: 'Avoid', cls: 'no' };
+  if (rs.every((r) => r === 'great' || r === 'good')) return { icon: '👍', text: rs.length > 1 ? 'You both liked it' : `${userName(w.ratings[0].user_id)} liked it`, cls: 'great' };
+  return { icon: '🤷', text: 'Mixed', cls: 'okay' };
+}
+// scan found bottle(s) we already have: lead with the answer
+function matchSheet(draft, matches) {
+  // most useful answer first: rated before unrated, worst news first
+  matches = [...matches].sort((a, b) => (a.ratings.length ? 0 : 1) - (b.ratings.length ? 0 : 1) || wineScore(a) - wineScore(b));
+  const summary = [draft.varietal, draft.region, draft.country].filter(Boolean).join(' · ');
+  openSheet(`<div class="sheetbar"><button class="ibtn" data-a="closeSheet" aria-label="Close">${ICON.close}</button></div>
+    ${matches.map((m) => { const v = verdict(m); return `<div class="verdict">
+      <div class="vbig ${v.cls}">${v.icon} ${v.text}</div>
+      <div class="vname">${esc(m.name)}${m.sameVintage ? '' : ' <i>(different year)</i>'}</div>
+      <div class="pills">${ratingPills(m)}</div>
+      ${m.notes ? `<p class="vnote">“${esc(m.notes)}”</p>` : ''}
+      <div class="mrow"><button class="tbtn" data-a="openWine" data-id="${m.id}">${m.ratings.some((r) => r.user_id === S.me.id) ? 'Open it' : 'Rate it'}</button></div></div>`; }).join('')}
+    ${draft.photo_key ? `<img class="photo small" src="/api/photo/${esc(draft.photo_key)}" alt="Label photo">` : ''}
+    ${summary ? `<p class="drafts">${esc(summary)}</p>` : ''}
+    <button class="tbtn" data-a="notSame">Not the same bottle? Add it as new</button>`);
+}
+const STATUS_TEXT = { wishlist: 'on your To Try list', tried: 'already in your rated list' };
+const STATUS_TAB = { wishlist: 'To Try', tried: 'Rated' };
+function wineSheet(w, { isNew = false, warning = null, fresh = false } = {}) {
   const mine = w.ratings?.find((r) => r.user_id === S.me.id)?.rating;
   const others = (w.ratings || []).filter((r) => r.user_id !== S.me.id);
   if (isNew && w.photo_key && w.name) w = { ...w, name: makeName(w) };
   const readOk = isNew && w.photo_key && w.name && !warning; // label was read: keep the form tucked away
-  const dupe = matches.length ? `<div class="warnbox ${matches.some((m) => m.ratings.some((r) => r.rating === 'no')) ? 'bad' : ''}">
-      <b>You've seen this before</b>${matches.map((m) => `<div class="match">
-        <div>${esc(m.name)}${m.vintage ? ' ' + m.vintage : ''}${m.sameVintage ? '' : ' <i>(different year)</i>'} is ${STATUS_TEXT[m.status]}.${m.status === 'wishlist' && !m.ratings.length ? ' Have you tried it?' : ''}</div>
-        <div class="pills">${ratingPills(m)}</div>
-        <div class="mrow"><button class="tbtn" data-a="openWine" data-id="${m.id}">${m.ratings.some((r) => r.user_id === S.me.id) ? 'Open it' : 'Rate it'}</button>
-        <button class="tbtn" data-a="seeIn" data-id="${m.id}">See it in ${STATUS_TAB[m.status]}</button></div></div>`).join('')}</div>` : '';
   const rateBtn = (k) => `<button class="${k} ${mine === k ? 'on' : ''}" data-a="${isNew ? 'saveNewRated' : 'rate'}" data-r="${k}" ${isNew ? '' : `data-id="${w.id}"`}>${RLABEL[k]}</button>`;
   const bar = isNew
     ? `<div class="sheetbar"><button class="ibtn" data-a="closeSheet" aria-label="Cancel">${ICON.close}</button></div>`
@@ -433,14 +455,14 @@ function wineSheet(w, { isNew = false, matches = [], warning = null } = {}) {
         <button class="ibtn ok" data-a="saveWine" data-id="${w.id}" aria-label="Save">${ICON.check}</button></div>`;
   const summary = [w.varietal, w.region, w.country].filter(Boolean).join(' · ');
   const sh = openSheet(`${bar}<h2>${esc(w.name || 'New bottle')}</h2>
+    ${fresh ? '<div class="vbig none small">🆕 Haven\'t seen this one</div>' : ''}
     ${readOk && summary ? `<p class="drafts">${esc(summary)}</p>` : ''}
     ${w.photo_key ? `<img class="photo" src="/api/photo/${esc(w.photo_key)}" alt="Label photo">` : ''}
     ${warning ? `<div class="warnbox">${esc(warning)}</div>` : ''}
-    ${dupe}
     <div class="section-h">${isNew ? 'How was it?' : 'Your rating'}</div>
     <div class="ratebar">${['great', 'good', 'okay', 'no'].map(rateBtn).join('')}</div>
     ${others.length ? `<div class="pills" style="margin-bottom:4px">${others.map((r) => `<span class="pill ${r.rating}">${esc(userName(r.user_id))}: ${RLABEL[r.rating]}</span>`).join('')}</div>` : ''}
-    ${isNew ? `<div class="actions"><button class="btn" data-a="saveNewStatus" data-s="wishlist">＋ Add to wishlist</button></div>
+    ${isNew ? `<div class="actions"><button class="btn" data-a="saveNewStatus" data-s="wishlist">＋ Add to To Try</button></div>
       ${readOk ? '<p class="drafts">Read from the photo. Open Details to fix anything.</p>' : ''}` : ''}
     <details class="fold" id="w_details" ${readOk ? '' : 'open'}><summary>Details</summary>
       ${wf('w_name', 'Name', w.name, 'maxlength="120"')}
@@ -454,7 +476,7 @@ function wineSheet(w, { isNew = false, matches = [], warning = null } = {}) {
       <div class="grid2">${wf('w_price', 'Price paid', w.price, 'inputmode="decimal"')}${wf('w_store', 'Bought at', w.store)}</div>
       <label class="f">Notes</label><textarea id="w_notes" maxlength="1000">${esc(w.notes || '')}</textarea>
     </details>
-    ${isNew ? '' : `<label class="f">Where is it?</label><select id="w_status">${[['tried', 'Rated / tried'], ['wishlist', 'Wishlist']].map(([k, l]) => `<option value="${k}" ${w.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`}`);
+    ${isNew ? '' : `<label class="f">Where is it?</label><select id="w_status">${[['tried', 'Rated / tried'], ['wishlist', 'To Try']].map(([k, l]) => `<option value="${k}" ${w.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`}`);
   sh.dataset.photo = w.photo_key || '';
   return sh;
 }
@@ -563,7 +585,13 @@ const A = {
     S.wineSeg = w.status; S.wineFilter = 'all'; S.wineQ = w.name;
     closeSheet(); showTab('wine');
   },
-  openWine: (el) => { const w = S.wines.find((x) => x.id === Number(el.dataset.id)); if (w) wineSheet(w); },
+  notSame: () => wineSheet(S.scanDraft, { isNew: true, fresh: false }),
+  openWine: async (el) => {
+    const id = Number(el.dataset.id);
+    let w = S.wines.find((x) => x.id === id);
+    if (!w) { await refreshWine(); w = S.wines.find((x) => x.id === id); }
+    if (w) wineSheet(w);
+  },
   saveNewRated: (el) => createWine({ rating: el.dataset.r, status: 'tried' }),
   saveNewStatus: (el) => createWine({ status: el.dataset.s }),
   rate: (el) => run(async () => {

@@ -1,6 +1,6 @@
-# Cork & Cart — v0.1.4
+# Cork & Cart — v0.1.5
 
-Shared app for two: shopping lists (per store), to-dos (per location), wine/liquor log (Rated + Wishlist) with label scanning and Great / Good / Okay / No ratings.
+Shared app for two: shopping lists (per store), to-dos (per location), wine/liquor log (Rated + To Try) with label scanning and Great / Good / Okay / No ratings.
 
 - **Frontend:** `public/` (vanilla JS PWA, no build step)
 - **Backend:** `src/worker.js` (Cloudflare Worker, `/api/*`)
