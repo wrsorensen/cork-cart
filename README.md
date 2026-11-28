@@ -1,4 +1,4 @@
-# Cork & Cart — v1.0.0
+# Cork & Cart — v1.0.1 (dev branch)
 
 A private shared app for two people (Will and Alysha): shopping lists, recipes, wine/liquor ratings, and to-dos. Installs on both Android and iPhone as a home-screen app.
 
@@ -16,6 +16,11 @@ A private shared app for two people (Will and Alysha): shopping lists, recipes, 
 - **AI:** Anthropic API — `claude-haiku-5-5` for reading labels, photos, screenshots, captions, tags and swaps (`ANTHROPIC_MODEL` in `wrangler.toml`); `claude-sonnet-5-5` with web search for the similar-recipe finder (`ANTHROPIC_SEARCH_MODEL`).
 - **Login:** a PIN per person (4–8 digits, hashed), session cookie, lock-out after repeated wrong PINs. Setup needs the `SETUP_CODE` secret, and only two accounts can ever be created.
 - **Third-party:** Google Noto Emoji icons; Open Food Facts product pictures (see `THIRD_PARTY.md`).
+
+## Two copies: final and dev
+- **Final** — Worker `cork-cart`, branch `main`, the real data. Click **Build** only when Will says "send it".
+- **Dev** — Worker `cork-cart-dev`, branch `dev`, its own database (`cork-cart-dev-db`) and photo bucket (`cork-cart-dev-photos`). It shows a blue header and a **DEV** badge and installs as "Cork & Cart DEV". Work and test here first; when happy, merge `dev` into `main`, then Build the final Worker.
+- Dev Worker setup (dashboard): Workers & Pages → Create → Import a repository → `wrsorensen/cork-cart` → name `cork-cart-dev` → **production branch `dev`** → deploy command `npx wrangler deploy --env dev`. Add Secrets `SETUP_CODE` and `ANTHROPIC_API_KEY`.
 
 ## Deploy (dashboard, no command line)
 1. Cloudflare → **R2** → enable it, create bucket `cork-cart-photos`.

@@ -381,3 +381,8 @@ nav#tabs button { font-size: 12px; }
 .sicon { flex: none; width: 36px; display: grid; place-items: center; color: var(--muted); }
 a.btn { display: flex; align-items: center; justify-content: center; text-decoration: none; }
 a.glink { width: 100%; margin: 6px 0 4px; }
+
+/* DEV copy: blue header and a badge */
+.devbadge { display: inline-block; background: #ffd166; color: #1d3557; font-size: 12px; font-weight: 800; padding: 2px 8px; border-radius: 6px; vertical-align: 2px; letter-spacing: .5px; }
+body.dev header#top { background: #1d4e89; }
+body.dev .auth h1 { color: #1d4e89; }

@@ -1,7 +1,7 @@
 // Cork & Cart - Cloudflare Worker API (v0.1.0)
 // Static frontend is served from /public by the assets binding; this Worker only handles /api/*.
 
-const VERSION = '1.0.0';
+const VERSION = '1.0.1';
 const MAX_USERS = 2;
 const enc = new TextEncoder();
 
@@ -379,6 +379,7 @@ route('GET', '/api/bootstrap', async ({ env, user }) => {
   const users = (await env.DB.prepare('SELECT id, name FROM users ORDER BY id').all()).results;
   return {
     version: VERSION,
+    env: env.APP_ENV === 'dev' ? 'dev' : 'prod',
     users,
     me: user,
     setupOpen: users.length < MAX_USERS,
@@ -1272,6 +1273,21 @@ route('GET', '/api/photo/:id', async ({ env, params }) => {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === '/manifest.webmanifest') {
+      // the dev copy installs with its own name and colours so it can never be mistaken for the real app
+      const res = await env.ASSETS.fetch(request);
+      if (env.APP_ENV !== 'dev' || !res.ok) return res;
+      const m = await res.json();
+      m.name = 'Cork & Cart DEV';
+      m.short_name = 'CC DEV';
+      m.theme_color = '#1d4e89';
+      m.background_color = '#1d4e89';
+      m.icons = [
+        { src: '/icons/dev-192.png', sizes: '192x192', type: 'image/png' },
+        { src: '/icons/dev-512.png', sizes: '512x512', type: 'image/png' },
+      ];
+      return new Response(JSON.stringify(m), { headers: { 'content-type': 'application/manifest+json', 'cache-control': 'no-store' } });
+    }
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
     try {
       if (request.method !== 'GET') {

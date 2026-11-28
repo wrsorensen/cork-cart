@@ -1,3 +1,4 @@
+# FINAL app (default): Worker "cork-cart", branch main.
 name = "cork-cart"
 main = "src/worker.js"
 compatibility_date = "2025-09-01"
@@ -5,7 +6,7 @@ compatibility_date = "2025-09-01"
 [assets]
 directory = "./public"
 binding = "ASSETS"
-run_worker_first = ["/api/*"]
+run_worker_first = ["/api/*", "/manifest.webmanifest"]
 
 [[d1_databases]]
 binding = "DB"
@@ -20,6 +21,30 @@ bucket_name = "cork-cart-photos"
 [vars]
 ANTHROPIC_MODEL = "claude-haiku-5-5"
 
-# Secrets (set in Cloudflare dashboard -> Worker -> Settings -> Variables and Secrets, type "Secret"):
+# DEV copy: Worker "cork-cart-dev", branch dev. Its own database and photo bucket, so testing never touches real data.
+# Deploy command for the dev Worker in Cloudflare:  npx wrangler deploy --env dev
+[env.dev]
+name = "cork-cart-dev"
+
+[env.dev.assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*", "/manifest.webmanifest"]
+
+[[env.dev.d1_databases]]
+binding = "DB"
+database_name = "cork-cart-dev-db"
+database_id = "c6bccb46-5f95-4e2b-a52f-34c6730708ab"
+migrations_dir = "migrations"
+
+[[env.dev.r2_buckets]]
+binding = "PHOTOS"
+bucket_name = "cork-cart-dev-photos"
+
+[env.dev.vars]
+ANTHROPIC_MODEL = "claude-haiku-5-5"
+APP_ENV = "dev"
+
+# Secrets (set in Cloudflare dashboard -> Worker -> Settings -> Variables and Secrets, type "Secret"), on EACH Worker:
 #   SETUP_CODE         - long random code needed to create the two PIN accounts
-#   ANTHROPIC_API_KEY  - your Anthropic key (label scanning)
+#   ANTHROPIC_API_KEY  - your Anthropic key

@@ -84,7 +84,15 @@ const sheetOpen = () => !!$('#sheetRoot').firstChild || !!document.getElementByI
 // ---------- boot / auth ----------
 async function boot() {
   const b = await api('/bootstrap');
-  Object.assign(S, { users: b.users, version: b.version, scanConfigured: b.scanConfigured, setupOpen: b.setupOpen, setupConfigured: b.setupConfigured, me: b.me });
+  Object.assign(S, { env: b.env, users: b.users, version: b.version, scanConfigured: b.scanConfigured, setupOpen: b.setupOpen, setupConfigured: b.setupConfigured, me: b.me });
+  if (S.env === 'dev') { // the test copy looks different on purpose
+    document.body.classList.add('dev');
+    document.title = 'Cork & Cart DEV';
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', '#1d4e89');
+    document.querySelector('link[rel=apple-touch-icon]')?.setAttribute('href', '/icons/dev-apple-touch-icon.png');
+    const h = document.querySelector('#top h1');
+    if (h && !h.querySelector('.devbadge')) h.insertAdjacentHTML('beforeend', ' <span class="devbadge">DEV</span>');
+  }
   if (!S.me) return showAuth();
   $('#top').hidden = false;
   $('#tabs').hidden = false;
@@ -195,7 +203,7 @@ async function profileSheet() {
   const others = S.users.filter((u) => u.id !== S.me.id).map((u) => ({ name: u.name, items: S.dislikes.filter((d) => d.user_id === u.id).map((d) => d.item) }));
   openSheet(`<div class="sheetbar"><button class="ibtn" data-a="closeSheet" aria-label="Close">${ICON.close}</button></div>
     <h2>${esc(S.me.name)}</h2>
-    <p class="drafts">Cork &amp; Cart v${esc(S.version)}${S.scanConfigured ? '' : ' · photo reading not configured'}</p>
+    <p class="drafts">Cork &amp; Cart v${esc(S.version)}${S.env === 'dev' ? ' · DEV (test copy)' : ''}${S.scanConfigured ? '' : ' · photo reading not configured'}</p>
     <div class="section-h">My no list</div>
     <p class="drafts">Things you don't want in meals. Recipes will warn you, and you can ask for a swap.</p>
     <form class="addbar" data-a="addNo"><input id="nl_new" type="text" placeholder="e.g. sour cream" maxlength="40" autocomplete="off"><button class="ibtn ok" aria-label="Add to my no list">${ICON.plus}</button></form>
