@@ -1,7 +1,7 @@
 // Cork & Cart - Cloudflare Worker API (v0.1.0)
 // Static frontend is served from /public by the assets binding; this Worker only handles /api/*.
 
-const VERSION = '0.1.15';
+const VERSION = '0.1.16';
 const MAX_USERS = 2;
 const enc = new TextEncoder();
 
@@ -923,6 +923,100 @@ route('POST', '/api/diagnose/web-search', async ({ env }) => {
   else if (!searched) message = 'The request worked, but Claude did not run a search. Try again.';
   else message = 'Web search works.';
   return { ok: r.status === 200 && searched && !bad, model, tool, message };
+});
+
+
+// ---------- find a similar recipe online (Claude web search finds the links; our own reader imports the page) ----------
+const FIND_SYSTEM = `You help find a REAL recipe online that is as close as possible to a recipe someone saw in a social post or screenshot, when the full recipe is missing.
+Use ALL the clues you are given: the title, caption text, any ingredients or steps already known, notes, the words in the original link, and the screenshots (read any text and look at the dish).
+Do NOT search only the dish name. Build specific search queries from the distinctive clues (ingredients mentioned, technique, cuisine or style, unusual touches). Run several different searches if needed.
+Choose up to 3 specific recipe pages (not roundup articles, not video-only pages) that show a full ingredient list. Judge honestly how close each one is to the clues: "very close", "close" or "similar". Say which clues matched and what differs. If nothing is close, return fewer candidates and say so in note.
+Only return URLs you actually found by searching. Never invent a URL.
+Reply with ONLY one JSON object, no prose, no code fences:
+{"queries":[string],"candidates":[{"url":string,"title":string,"how_close":"very close|close|similar","matches":[string],"differences":[string]}],"note":string|null}`;
+
+async function askWithSearch(env, images, system, userText) {
+  const model = env.ANTHROPIC_SEARCH_MODEL || 'claude-sonnet-5-5';
+  let tool = 'web_search_20260209';
+  const call = (messages) =>
+    fetch((env.ANTHROPIC_API_URL || 'https://api.anthropic.com') + '/v1/messages', {
+      method: 'POST',
+      headers: { 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+      body: JSON.stringify({ model, max_tokens: 6000, system, tools: [{ type: tool, name: 'web_search', max_uses: 5 }], messages }),
+    });
+  let messages = [{
+    role: 'user',
+    content: [...images.map((im) => ({ type: 'image', source: { type: 'base64', media_type: im.type, data: toBase64(im.bytes) } })), { type: 'text', text: userText }],
+  }];
+  for (let turn = 0; turn < 4; turn++) {
+    let res = await call(messages);
+    if (res.status === 400 && tool === 'web_search_20260209') {
+      tool = 'web_search_20250305'; // older tool version
+      res = await call(messages);
+    }
+    if (!res.ok) {
+      let detail = '';
+      try {
+        detail = (await res.json())?.error?.message || '';
+      } catch {}
+      throw new Error(`Anthropic API ${res.status}${detail ? ': ' + detail.slice(0, 160) : ''}`);
+    }
+    const data = await res.json();
+    if (data.stop_reason === 'pause_turn') { // long search: let it continue
+      messages = [...messages, { role: 'assistant', content: data.content }];
+      continue;
+    }
+    return extractJson((data.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('\n'));
+  }
+  throw new Error('the search took too long');
+}
+
+route('POST', '/api/recipes/find', async ({ env, body }) => {
+  if (!env.ANTHROPIC_API_KEY) throw new HttpError(503, 'Recipe search is not set up yet (no Anthropic key on the server).');
+  const title = str(body.title, 120);
+  const clues = [];
+  if (title) clues.push(`Title: ${title}`);
+  if (str(body.description, 600)) clues.push(`Caption / description: ${str(body.description, 600)}`);
+  const ing = strList(body.ingredients, 40, 200);
+  const steps = strList(body.steps, 20, 400);
+  if (ing.length) clues.push(`Ingredients we already know:\n- ${ing.join('\n- ')}`);
+  if (steps.length) clues.push(`Steps we already know:\n- ${steps.join('\n- ')}`);
+  if (str(body.notes, 600)) clues.push(`Notes: ${str(body.notes, 600)}`);
+  const url = normalizeUrl(body.source_url);
+  if (url) {
+    const u = new URL(url);
+    clues.push(`Original link (it could not be read, but its words may help): ${u.hostname}${decodeURIComponent(u.pathname).slice(0, 200)}`);
+  }
+  const images = [];
+  for (const k of photoList(body.photos).slice(0, 4)) {
+    const obj = await env.PHOTOS.get('labels/' + k);
+    if (obj) images.push({ bytes: new Uint8Array(await obj.arrayBuffer()), type: obj.httpMetadata?.contentType || 'image/jpeg' });
+  }
+  if (!clues.length && !images.length) throw new HttpError(400, 'Add a title, notes or a screenshot first, so there is something to search for.');
+  let found;
+  try {
+    found = await askWithSearch(env, images, FIND_SYSTEM, `Find the closest real recipes online.\n\n${clues.join('\n\n') || '(no text clues; use the screenshots)'}`);
+  } catch (e) {
+    console.error('recipe find failed', e.message);
+    throw new HttpError(502, `Couldn't search (${e.message}).`);
+  }
+  const seen = new Set();
+  const picks = (Array.isArray(found.candidates) ? found.candidates : [])
+    .map((c) => ({ url: normalizeUrl(c?.url), title: str(c?.title, 120), how_close: ['very close', 'close', 'similar'].includes(c?.how_close) ? c.how_close : 'similar', matches: strList(c?.matches, 5, 120), differences: strList(c?.differences, 5, 120) }))
+    .filter((c) => c.url && !seen.has(c.url) && seen.add(c.url))
+    .slice(0, 3);
+  // check each page with our own reader: only keep ones whose recipe we can really import
+  const checked = await Promise.allSettled(
+    picks.map(async (c) => {
+      const page = await fetchPage(c.url);
+      const p = parsePage(page.html, page.url);
+      if (!p.isRecipe || p.ingredients.length < 3) throw new Error('not importable');
+      return { ...c, title: p.title || c.title, site: p.site, ingredient_count: p.ingredients.length, step_count: p.steps.length, preview: p.ingredients.slice(0, 5) };
+    })
+  );
+  const candidates = checked.filter((r) => r.status === 'fulfilled').map((r) => r.value);
+  const skipped = picks.filter((c) => !candidates.some((x) => x.url === c.url)).map((c) => ({ url: c.url, title: c.title }));
+  return { queries: strList(found.queries, 6, 160), candidates, skipped, note: str(found.note, 300) };
 });
 
 // --- to-dos ---

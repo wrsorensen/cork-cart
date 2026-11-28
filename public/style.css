@@ -12,6 +12,7 @@
   --okay: #d89a1d;
   --no: #c0392b;
   --warn-ink: #b3261e;
+  --ok-ink: #1f6b38;
   --warn-bg: #fff4d6;
   --radius: 14px;
 }
@@ -26,6 +27,7 @@
     --accent-ink: #f4a6bd;
     --warn-bg: #3a2f12;
     --warn-ink: #ff9b8f;
+    --ok-ink: #8fdca8;
   }
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -358,3 +360,19 @@ nav#tabs button { font-size: 12px; }
 .nowarn .tbtn.swap { border-bottom: 2px solid var(--accent-ink); margin-right: 6px; }
 .nowarn .drafts { font-weight: 500; color: var(--muted); }
 .nowarn-box { background: var(--warn-bg); color: var(--warn-ink); font-weight: 600; font-size: 14px; padding: 8px 10px; border-radius: 10px; margin: 4px 0 6px; }
+
+/* readable "danger" text (Sign out, Delete) */
+.btn.danger, .ibtn.danger, .tbtn.danger { color: var(--warn-ink); }
+
+/* similar-recipe finder */
+.fcard { padding: 12px 0 14px; border-bottom: 1px solid var(--line); }
+.fcard .t { font-weight: 700; overflow-wrap: anywhere; }
+.fcard .fl { margin: 6px 0 0; font-size: 14px; }
+.fcard .fl.muted { color: var(--muted); }
+.how { font-weight: 800; font-size: 14px; margin-top: 4px; }
+.how-very-close, .how-close { color: var(--ok-ink); }
+.how-similar { color: var(--muted); }
+.fcard .actions { margin-top: 10px; align-items: center; }
+.fcard .actions .btn { flex: 0 0 auto; }
+
+.drafts a, .warnbox a { color: var(--accent-ink); }

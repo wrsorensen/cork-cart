@@ -9,7 +9,7 @@ const S = {
   items: [], todos: [], wines: [],
   todoFilter: 'all',
   wineSeg: 'tried', wineFilter: 'all', wineQ: '',
-  recipes: [], recQ: '', pendingShare: null, dislikes: [],
+  recipes: [], recQ: '', pendingShare: null, dislikes: [], found: [],
 };
 
 const $ = (s) => document.querySelector(s);
@@ -463,6 +463,7 @@ function recipeEditor(r, { isNew = false, warning = null, orphans = [] } = {}) {
     <label class="f">Link</label><input id="r_src" type="text" inputmode="url" value="${esc(r.source_url || '')}" placeholder="optional" autocomplete="off">
     <a class="tbtn" id="r_open" href="${esc(r.source_url || '#')}" target="_blank" rel="noopener" ${r.source_url ? '' : 'hidden'}>Open original ↗</a>
     <button class="btn primary block" data-a="recipeShop" style="margin-top:10px">Add ingredients to shopping list</button>
+    <button class="tbtn" data-a="recipeFind">🔎 Find a similar recipe online</button>
     <label class="f">Ingredients (one per line)</label><div id="r_nowarn"></div><textarea id="r_ing" rows="8">${esc((r.ingredients || []).join('\n'))}</textarea>
     <label class="f">Steps (one per line)</label><textarea id="r_steps" rows="8">${esc((r.steps || []).join('\n'))}</textarea>
     <label class="f">Notes</label><textarea id="r_notes" maxlength="1000" placeholder="e.g. use less salt next time">${esc(r.notes || '')}</textarea>
@@ -471,6 +472,7 @@ function recipeEditor(r, { isNew = false, warning = null, orphans = [] } = {}) {
     <button class="tbtn" data-a="recipePick">＋ Add screenshots</button>
     <input id="r_files" type="file" accept="image/*" multiple hidden>`);
   sh.dataset.source = r.source_name || '';
+  sh.dataset.description = r.description || '';
   setSheetPhotos(sh, r.photos || []);
   setSheetOrphans(sh, orphans);
   $('#r_files').addEventListener('change', async (e) => { await onRecipeFiles(e); drawCover(sh); });
@@ -491,6 +493,29 @@ function drawCover(sh) {
   const first = sheetPhotos(sh)[0];
   const box = sh.querySelector('#r_cover');
   if (box) box.innerHTML = first ? `<img class="photo" src="/api/photo/${esc(first)}" alt="Recipe picture" data-a="bigPhoto" data-k="${esc(first)}">` : '';
+}
+
+
+// ---------- find a similar recipe online ----------
+function finderOverlay(d) {
+  S.found = d.candidates;
+  const label = { 'very close': '● Very close', close: '● Close', similar: '● Similar' };
+  const cards = d.candidates.map((c, i) => `<div class="fcard">
+      <div class="t">${esc(c.title)}</div>
+      <div class="sub">${esc(c.site || '')} · ${c.ingredient_count} ingredients${c.step_count ? `, ${c.step_count} steps` : ''}</div>
+      <div class="how how-${c.how_close.replace(' ', '-')}">${label[c.how_close]}</div>
+      ${c.matches.length ? `<p class="fl"><b>Matches:</b> ${esc(c.matches.join('; '))}</p>` : ''}
+      ${c.differences.length ? `<p class="fl"><b>Differs:</b> ${esc(c.differences.join('; '))}</p>` : ''}
+      <p class="fl muted">${esc(c.preview.join(' · '))}…</p>
+      <div class="actions"><button class="btn primary" data-a="useFound" data-i="${i}">Use this recipe</button><a class="tbtn" href="${esc(c.url)}" target="_blank" rel="noopener">Open page ↗</a></div></div>`).join('');
+  const skipped = d.skipped.length ? `<p class="drafts">Also found, but couldn't import automatically: ${d.skipped.map((x) => `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title || x.url)}</a>`).join(', ')}</p>` : '';
+  openOverlay(`<div class="sheetbar"><button class="ibtn" data-a="closeOverlay" aria-label="Close">${ICON.close}</button></div>
+    <h2>Similar recipes</h2>
+    <p class="drafts">These are <b>similar</b> recipes found online, not the exact one from your post. Nothing changes until you pick one.</p>
+    ${d.queries.length ? `<p class="drafts">Searched for: ${esc(d.queries.join(' · '))}</p>` : ''}
+    ${d.note ? `<div class="warnbox">${esc(d.note)}</div>` : ''}
+    ${cards || '<div class="empty">Nothing close enough that we could import.</div>'}
+    ${skipped}`);
 }
 
 // "2 cups flour" -> { qty: "2 cups", name: "Flour" }
@@ -891,6 +916,45 @@ const A = {
     if (!confirm('Delete this recipe and its screenshots?')) return;
     await api(`/recipes/${el.dataset.id}`, { method: 'DELETE' });
     closeSheet(); toast('Deleted'); await refreshRecipes();
+  }),
+  recipeFind: () => run(async () => {
+    const sh = document.querySelector('#sheetRoot .sheet');
+    const lines = (id) => $(id).value.split('\n').map((x) => x.trim()).filter(Boolean);
+    const body = { title: $('#r_title').value.trim(), notes: $('#r_notes').value, source_url: $('#r_src').value.trim(), ingredients: lines('#r_ing'), steps: lines('#r_steps'), description: sh.dataset.description || '', photos: sheetPhotos(sh) };
+    if (!body.title && !body.notes && !body.photos.length) { toast('Add a name, a note or a screenshot first'); return; }
+    busy('Searching the web… this can take up to a minute');
+    let d;
+    try { d = await api('/recipes/find', { method: 'POST', body }); } finally { busy(''); }
+    finderOverlay(d);
+  }),
+  useFound: (el) => run(async () => {
+    const c = S.found[Number(el.dataset.i)];
+    if (!c) return;
+    const sh = document.querySelector('#sheetRoot .sheet');
+    busy('Importing…');
+    let r;
+    try { r = await api('/recipes/read', { method: 'POST', body: { url: c.url, photos: [] } }); } finally { busy(''); }
+    if (($('#r_ing').value.trim() || $('#r_steps').value.trim()) && !confirm('Replace the ingredients and steps with this similar recipe?')) {
+      if (r.link_photo) api(`/photo/${encodeURIComponent(r.link_photo)}`, { method: 'DELETE' }).catch(() => {});
+      return;
+    }
+    const orig = $('#r_src').value.trim();
+    $('#r_ing').value = (r.draft.ingredients || []).join('\n');
+    $('#r_steps').value = (r.draft.steps || []).join('\n');
+    $('#r_src').value = c.url;
+    const open = $('#r_open'); open.href = c.url; open.hidden = false;
+    sh.dataset.source = r.source?.name || c.site || '';
+    const note = `Similar recipe from ${r.source?.name || c.site} (not the exact one from the original post${orig && orig !== c.url ? ': ' + orig : ''}).`;
+    $('#r_notes').value = ($('#r_notes').value.trim() ? $('#r_notes').value.trim() + '\n\n' : '') + note;
+    if (r.link_photo) {
+      const ph = sheetPhotos(sh);
+      setSheetPhotos(sh, [...ph, r.link_photo]);
+      setSheetOrphans(sh, [...sheetOrphans(sh), r.link_photo]);
+      drawCover(sh); renderThumbs(sh);
+    }
+    refreshNoWarn(sh);
+    closeOverlay();
+    toast('Filled in. Review it, then tap ✓ to save.');
   }),
   recipeShop: () => {
     const lines = $('#r_ing').value.split('\n').map((x) => x.trim()).filter(Boolean);
