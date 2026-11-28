@@ -210,7 +210,7 @@ const iconSvg = (key, size = 22) => `<svg viewBox="0 0 24 24" width="${size}" he
 function showShop() {
   ensureCur('shop');
   view.innerHTML = `${chips('shop')}
-    <form id="addForm" class="addbar" data-a="addShop"><input id="addName" type="text" placeholder="Add item…" autocomplete="off" enterkeyhint="done"><button class="btn primary">Add</button></form>
+    <form id="addForm" class="addbar" data-a="addShop"><input id="addName" type="text" placeholder="Add item…" autocomplete="off" enterkeyhint="done"><button class="ibtn ok" aria-label="Add">${ICON.plus}</button></form>
     <div id="items"></div><div id="itemsFoot"></div>`;
   refreshShop();
 }
@@ -252,7 +252,7 @@ function editShop(id) {
 function showTodo() {
   ensureCur('todo');
   view.innerHTML = `${chips('todo')}
-    <form id="addForm" class="addbar" data-a="addTodo"><input id="addName" type="text" placeholder="Add a to-do…" autocomplete="off" enterkeyhint="done"><button class="btn primary">Add</button></form>
+    <form id="addForm" class="addbar" data-a="addTodo"><input id="addName" type="text" placeholder="Add a to-do…" autocomplete="off" enterkeyhint="done"><button class="ibtn ok" aria-label="Add">${ICON.plus}</button></form>
     <div class="seg" id="todoSeg">
       <button data-a="todoFilter" data-f="all" class="${S.todoFilter === 'all' ? 'on' : ''}">Everyone</button>
       ${S.users.map((u) => `<button data-a="todoFilter" data-f="${u.id}" class="${S.todoFilter == u.id ? 'on' : ''}">${esc(u.name)}</button>`).join('')}
@@ -301,6 +301,7 @@ function editTodo(id) {
 
 // ---------- wine ----------
 const ICON = {
+  plus: '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
   check: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>',
   trash: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a1 1 0 001 1h8a1 1 0 001-1l1-12M9 7V4h6v3"/></svg>',
   close: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
@@ -319,7 +320,7 @@ function showWine() {
     <input id="scanInput" type="file" accept="image/*" hidden>
     <div class="seg" style="margin-top:6px">${[['tried', 'Rated'], ['wishlist', 'To Try']].map(([k, l]) => `<button data-a="wineSeg" data-k="${k}" class="${S.wineSeg === k ? 'on' : ''}">${l}</button>`).join('')}</div>
     <div class="chips">${[['all', 'All'], ['keep', '👍 Keepers'], ['avoid', '🚫 Avoid']].map(([k, l]) => `<button class="chip ${S.wineFilter === k ? 'on' : ''}" data-a="wineFilter" data-k="${k}">${l}</button>`).join('')}
-      <button class="chip ghost" data-a="addWineManual">＋ Add by hand</button></div>
+      <button class="chip ghost" data-a="addWineManual">＋ Manual</button></div>
     <div id="wines"></div>`;
   $('#scanInput').addEventListener('change', onScanFile);
   $('#scanCam').addEventListener('change', onScanFile);
