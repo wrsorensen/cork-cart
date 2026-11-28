@@ -1,7 +1,7 @@
 // Cork & Cart - Cloudflare Worker API (v0.1.0)
 // Static frontend is served from /public by the assets binding; this Worker only handles /api/*.
 
-const VERSION = '0.1.19';
+const VERSION = '0.1.20';
 const MAX_USERS = 2;
 const enc = new TextEncoder();
 
@@ -713,7 +713,7 @@ const jparse = (s) => {
 // ---------- recipe tags (search words) ----------
 const TAG_SYSTEM = `You label recipes with short tags for searching a household recipe collection.
 Reply with ONLY one JSON object, no prose, no code fences: {"tags":[string]}
-Rules: 3 to 6 tags, each 1 or 2 lowercase words. Cover the main ingredient(s) (for example steak, shrimp, chicken, pasta, rice), the cuisine if clear (for example italian, mexican, tex-mex), the meal type (for example dinner, breakfast, dessert, soup, snack, side) and a method if it matters (for example one-pan, grill, slow cooker). Use plain common words.`;
+Rules: 3 to 8 tags, each 1 or 2 lowercase words. Cover the main ingredient(s) (for example steak, shrimp, chicken, pasta, rice), ALSO the broader category when it applies (salmon or tuna: also fish and seafood; shrimp or crab: also shellfish and seafood; beef, pork or lamb: also meat; chicken or turkey: also poultry), the cuisine if clear (for example italian, mexican, tex-mex), the meal type (for example dinner, breakfast, dessert, soup, snack, side) and a method if it matters (for example one-pan, grill, slow cooker). Use plain common words.`;
 const cleanTags = (v) => [...new Set((Array.isArray(v) ? v : typeof v === 'string' ? v.split(',') : []).map((x) => String(x || '').toLowerCase().replace(/[^a-z0-9 -]+/g, ' ').replace(/\s+/g, ' ').trim()).filter((x) => x && x.length <= 24))].slice(0, 10);
 async function makeTags(env, title, ingredients, notes) {
   if (!env.ANTHROPIC_API_KEY) return [];

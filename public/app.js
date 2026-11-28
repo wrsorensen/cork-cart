@@ -401,13 +401,33 @@ async function refreshRecipes() {
     api('/recipes/tag-missing', { method: 'POST', body: {} }).then(() => refreshRecipes()).catch(() => {});
   }
 }
-const singular = (w) => (w.length > 3 && w.endsWith('es') ? w.slice(0, -2) : w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w);
+// a word and its possible singulars (noodles -> noodle, tomatoes -> tomato, olives -> olive)
+const stems = (w) => [w, ...(w.length > 3 && w.endsWith('es') ? [w.slice(0, -2)] : []), ...(w.length > 3 && w.endsWith('s') ? [w.slice(0, -1)] : [])];
 // "pasta, steak" shows recipes with pasta OR steak; words inside one part must all appear ("italian shrimp")
+// broad words also find their members: "fish" finds salmon, "pasta" finds linguine, "meat" finds steak...
+const EXPAND = {
+  fish: ['salmon', 'tuna', 'cod', 'tilapia', 'halibut', 'trout', 'mahi', 'catfish', 'snapper', 'bass', 'haddock', 'swordfish', 'sardine', 'anchovy', 'mackerel', 'flounder', 'seafood'],
+  seafood: ['fish', 'salmon', 'tuna', 'cod', 'tilapia', 'halibut', 'trout', 'shrimp', 'prawn', 'crab', 'lobster', 'scallop', 'clam', 'mussel', 'oyster', 'calamari', 'squid', 'crawfish', 'shellfish'],
+  shellfish: ['shrimp', 'prawn', 'crab', 'lobster', 'scallop', 'clam', 'mussel', 'oyster', 'crawfish'],
+  meat: ['beef', 'steak', 'pork', 'lamb', 'bacon', 'sausage', 'ham', 'rib', 'brisket', 'chicken', 'turkey', 'ribeye', 'sirloin', 'meatball', 'burger'],
+  beef: ['steak', 'ribeye', 'sirloin', 'brisket', 'hamburger', 'burger', 'roast', 'meatball', 'cheesesteak', 'filet'],
+  steak: ['ribeye', 'sirloin', 'filet', 'strip', 'cheesesteak', 'flank', 'skirt'],
+  pork: ['bacon', 'ham', 'sausage', 'chop', 'rib', 'carnitas', 'tenderloin'],
+  poultry: ['chicken', 'turkey', 'duck', 'hen'],
+  pasta: ['spaghetti', 'linguine', 'fettuccine', 'penne', 'macaroni', 'rigatoni', 'ravioli', 'lasagna', 'noodle', 'orzo', 'tortellini', 'ziti', 'rotini', 'alfredo', 'carbonara'],
+  noodle: ['pasta', 'ramen', 'udon', 'spaghetti', 'linguine', 'fettuccine', 'lo mein'],
+  italian: ['pasta', 'parmesan', 'marinara', 'lasagna', 'risotto', 'alfredo', 'pesto', 'mozzarella'],
+  mexican: ['taco', 'burrito', 'enchilada', 'fajita', 'salsa', 'quesadilla', 'tex-mex', 'guacamole'],
+  dessert: ['cake', 'cookie', 'pie', 'brownie', 'ice cream', 'pudding', 'cobbler', 'cupcake'],
+  breakfast: ['egg', 'pancake', 'waffle', 'omelet', 'oatmeal', 'french toast'],
+  soup: ['stew', 'chili', 'broth', 'chowder', 'bisque'],
+};
 function recipeMatches(r, q, tags) {
   if (tags.length && !tags.some((t) => r.tags.includes(t))) return false;
   const parts = q.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
   if (!parts.length) return true;
-  return parts.some((part) => part.split(/\s+/).every((w) => r.text.includes(w) || r.text.includes(singular(w))));
+  const hit = (w) => { const st = stems(w); return [...st, ...st.flatMap((x) => EXPAND[x] || [])].some((o) => r.text.includes(o)); };
+  return parts.some((part) => part.split(/\s+/).every(hit));
 }
 function renderRecipes() {
   const el = $('#recipes');
