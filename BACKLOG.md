@@ -1,6 +1,6 @@
 # Cork & Cart backlog (not in the current build)
 
-Current version: v0.1.20. Items are in rough priority order; Will decides what is built next.
+Current version: v1.0.0. Items are in rough priority order; Will decides what is built next.
 
 ## Decided direction, waiting its turn
 1. ~~Colour cartoon-style shopping icons~~ — DONE in v0.1.8 (Google Noto Emoji, 121 icons). Windows set has no extra emoji, so no gap-filling needed. Closest-match stand-ins: toothpaste (toothbrush), spray cleaner (sponge), tissue/paper towel (roll), chips (popcorn), jar (honey pot).
@@ -49,3 +49,8 @@ Current version: v0.1.20. Items are in rough priority order; Will decides what i
 - Scan + crop works on her iPhone.
 - Verdict screen on her scan.
 - Keepers / Avoid filters (needs one bottle rated "No").
+
+## Housekeeping for after v1.0.0
+- Commit the local test suite (Playwright scripts + the fake Claude / recipe-site / Open Food Facts servers) into a `tests/` folder with run instructions. Today the tests live outside the repo.
+- Scheduled backup/export (CSV or JSON) of records, plus a photo backup plan.
+- Optionally turn off Cloudflare preview URLs (`preview_urls = false` in `wrangler.toml`).

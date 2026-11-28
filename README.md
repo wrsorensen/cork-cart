@@ -1,27 +1,42 @@
-# Cork & Cart — v0.1.20
+# Cork & Cart — v1.0.0
 
-Shared app for two: shopping lists (per store), recipes (screenshots or links), to-dos (per location), wine/liquor log (Rated + To Try) with label scanning and Great / Good / Okay / No ratings.
+A private shared app for two people (Will and Alysha): shopping lists, recipes, wine/liquor ratings, and to-dos. Installs on both Android and iPhone as a home-screen app.
 
-- **Frontend:** `public/` (vanilla JS PWA, no build step)
-- **Backend:** `src/worker.js` (Cloudflare Worker, `/api/*`)
-- **Data:** Cloudflare D1 (`cork-cart-db`) + R2 (`cork-cart-photos`)
-- **Label reading:** Anthropic API (`claude-haiku-5-5`, set via `ANTHROPIC_MODEL` in `wrangler.toml`)
+## What it does
+- **Shop** — lists per store, tap to check off, slim rows with colour icons, add items by typing or from a **product photo or barcode** (reads the name, borrows a product picture), tap a row for the item card (photo, notes, **Find at H-E-B** link). Items added from a recipe say **"for [recipe]"** and can be removed together.
+- **Recipes** — save from **screenshots** (several per recipe), a **link**, or a **pasted caption**; Android **Share to Cork & Cart**; ingredients to the shopping list with a **no list** warning and swap suggestions; **find a similar recipe online** (results saved with the recipe); broad **search with category words and quick-filter chips**.
+- **Wine** — scan a label (crop, then it reads the details), rate Great / Good / Okay / No separately, **Rated / To Try** lists, a verdict screen when you scan something you have already rated.
+- **To-Do** — lists per location, assign to either person, due dates, repeating tasks.
+- **Profile** (tap your name) — your **no list**, Alysha's no list, web-search check, sign out.
+
+## How it is built
+- **Frontend:** `public/` — vanilla JS PWA, no build step.
+- **Backend:** `src/worker.js` — one Cloudflare Worker serving `/api/*`.
+- **Data:** Cloudflare **D1** (`cork-cart-db`) for records, **R2** (`cork-cart-photos`) for photos.
+- **AI:** Anthropic API — `claude-haiku-5-5` for reading labels, photos, screenshots, captions, tags and swaps (`ANTHROPIC_MODEL` in `wrangler.toml`); `claude-sonnet-5-5` with web search for the similar-recipe finder (`ANTHROPIC_SEARCH_MODEL`).
+- **Login:** a PIN per person (4–8 digits, hashed), session cookie, lock-out after repeated wrong PINs. Setup needs the `SETUP_CODE` secret, and only two accounts can ever be created.
+- **Third-party:** Google Noto Emoji icons; Open Food Facts product pictures (see `THIRD_PARTY.md`).
 
 ## Deploy (dashboard, no command line)
-1. Cloudflare → **R2 Object Storage** → enable R2 (free tier is plenty). Create bucket `cork-cart-photos`.
-2. Cloudflare → **Workers & Pages → Create → Import a repository** → pick `wrsorensen/cork-cart`. Worker name `cork-cart`. Leave build command empty. Deploy.
-3. Worker → **Settings → Variables and Secrets** → add two **Secrets**:
-   - `SETUP_CODE`: any long random code (12+ characters). Needed once per person to create a PIN account.
-   - `ANTHROPIC_API_KEY`: your Anthropic key.
-4. Open the Worker's `*.workers.dev` URL. First screen asks for the setup code, a name, and a PIN. Alysha does the same on her phone.
-5. Android: Chrome menu → *Install app*. iPhone: Safari → Share → *Add to Home Screen*.
+1. Cloudflare → **R2** → enable it, create bucket `cork-cart-photos`.
+2. **Workers & Pages → Create → Import a repository** → `wrsorensen/cork-cart` → Worker name `cork-cart`, build command empty.
+3. Worker → **Settings → Variables and Secrets** → add **Secrets** `SETUP_CODE` (long random code) and `ANTHROPIC_API_KEY`.
+4. Open the `*.workers.dev` address; each person creates a name + PIN.
+5. Android: Chrome menu → **Install app** (needed for the Share menu). iPhone: Safari → Share → **Add to Home Screen**.
+
+**Every update:** a push to `main` does **not** deploy by itself. Open the Worker in Cloudflare and click **Build**, then fully close and reopen the app. Tap your name to confirm the version.
 
 ## Database changes
-Migrations 0001–0006 are already applied to the live D1 database. Add future changes as `0002_*.sql`, `0003_*.sql`, and apply with `npm run db:remote`.
+`migrations/0001`–`0010` are applied to the live D1 database. Add future changes as `0011_*.sql` and so on. Apply them with `npm run db:remote` (command line) or run the SQL in the Cloudflare D1 console and add a row to `d1_migrations`.
 
-## Local dev
-`npm install`, create `.dev.vars` (SETUP_CODE, ANTHROPIC_API_KEY), `npm run db:local`, `npm run dev`.
-`.dev.vars` is git-ignored. Never commit keys.
+## Local development
+`npm install`, create `.dev.vars` (`SETUP_CODE`, `ANTHROPIC_API_KEY`), `npm run db:local`, `npm run dev`. `.dev.vars` is git-ignored. **Never commit keys.**
 
-## Backlog (not in v1)
-Google Drive CSV backup of ratings, orphan-photo cleanup, restaurants, meal planner, push notifications, taste profile.
+## Costs to expect
+Cloudflare free tier covers this app. Anthropic usage is per request: photo, label, screenshot and caption reads are small (about a cent or less); the similar-recipe finder is the expensive one (web search plus a stronger model, roughly 5–20 cents per search, not yet measured) and its results are saved so it only runs once per recipe.
+
+## Not backed up (know this)
+Records live in D1 and photos in R2. There is no scheduled export yet (see `BACKLOG.md`). Cloudflare's D1 keeps point-in-time history, but check the dashboard for the exact retention before relying on it.
+
+## More
+`CHANGELOG.md` — what changed and when. `BACKLOG.md` — ideas not built yet.
