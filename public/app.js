@@ -305,68 +305,145 @@ function renderWines() {
     : `<div class="empty">${q || S.wineFilter !== 'all' ? 'No matches.' : 'Nothing here yet. Scan a label to start.'}</div>`;
 }
 
-// resize + compress photo before upload
-function resizeImage(file, max = 1600) {
+// ---- photo -> crop -> resize -> scan ----
+function loadImage(file) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
     const img = new Image();
-    img.onload = () => {
-      const k = Math.min(1, max / Math.max(img.width, img.height));
-      const c = document.createElement('canvas');
-      c.width = Math.round(img.width * k);
-      c.height = Math.round(img.height * k);
-      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-      URL.revokeObjectURL(url);
-      c.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not process photo'))), 'image/jpeg', 0.82);
-    };
+    img.onload = () => resolve({ img, url });
     img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Could not read that photo')); };
     img.src = url;
   });
+}
+// resolves {sx,sy,sw,sh} in natural-image pixels, or null for "use full photo"; rejects with 'cancel'
+function cropPhoto(img, url) {
+  return new Promise((resolve, reject) => {
+    const root = document.createElement('div');
+    root.className = 'cropper';
+    root.innerHTML = `<div class="cstage"><img src="${url}" alt=""><div class="cbox"><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i></div></div>
+      <div class="cbar"><button class="ibtn" data-c="cancel" aria-label="Cancel">${ICON.close}</button><button class="ctxt" data-c="full">Use full photo</button><button class="ibtn ok" data-c="ok" aria-label="Scan this crop">${ICON.check}</button></div>`;
+    document.body.appendChild(root);
+    const im = root.querySelector('img');
+    const box = root.querySelector('.cbox');
+    const MIN = 60;
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    let W = 0, H = 0, b = { x: 0, y: 0, w: 0, h: 0 }, st = null;
+    const draw = () => { box.style.cssText = `left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px`; };
+    const done = (fn) => { root.remove(); fn(); };
+    im.decode().catch(() => {}).then(() => {
+      W = im.clientWidth; H = im.clientHeight;
+      b = { x: W * 0.08, y: H * 0.08, w: W * 0.84, h: H * 0.84 };
+      draw();
+    });
+    root.addEventListener('pointerdown', (e) => {
+      if (!e.target.closest('.cbox')) return;
+      st = { mode: e.target.dataset.h || 'move', sx: e.clientX, sy: e.clientY, b: { ...b } };
+      root.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    });
+    root.addEventListener('pointermove', (e) => {
+      if (!st) return;
+      const dx = e.clientX - st.sx, dy = e.clientY - st.sy;
+      let { x, y, w, h } = st.b;
+      if (st.mode === 'move') { x = clamp(x + dx, 0, W - w); y = clamp(y + dy, 0, H - h); }
+      else {
+        let x2 = x + w, y2 = y + h;
+        if (st.mode.includes('w')) x = clamp(x + dx, 0, x2 - MIN);
+        if (st.mode.includes('e')) x2 = clamp(x2 + dx, x + MIN, W);
+        if (st.mode.includes('n')) y = clamp(y + dy, 0, y2 - MIN);
+        if (st.mode.includes('s')) y2 = clamp(y2 + dy, y + MIN, H);
+        w = x2 - x; h = y2 - y;
+      }
+      b = { x, y, w, h };
+      draw();
+    });
+    root.addEventListener('pointerup', () => { st = null; });
+    root.addEventListener('pointercancel', () => { st = null; });
+    root.addEventListener('click', (e) => {
+      const c = e.target.closest('[data-c]')?.dataset.c;
+      if (c === 'cancel') done(() => reject(new Error('cancel')));
+      if (c === 'full') done(() => resolve(null));
+      if (c === 'ok') {
+        const k = img.naturalWidth / im.clientWidth;
+        done(() => resolve({ sx: b.x * k, sy: b.y * k, sw: b.w * k, sh: b.h * k }));
+      }
+    });
+  });
+}
+function renderBlob(img, crop, max = 1600) {
+  const sx = crop ? crop.sx : 0, sy = crop ? crop.sy : 0;
+  const sw = crop ? crop.sw : img.naturalWidth, sh = crop ? crop.sh : img.naturalHeight;
+  const k = Math.min(1, max / Math.max(sw, sh));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(sw * k));
+  c.height = Math.max(1, Math.round(sh * k));
+  c.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  return new Promise((resolve, reject) => c.toBlob((bl) => (bl ? resolve(bl) : reject(new Error('Could not process photo'))), 'image/jpeg', 0.82));
 }
 async function onScanFile(e) {
   const file = e.target.files[0];
   e.target.value = '';
   if (!file) return;
+  let loaded;
   try {
+    loaded = await loadImage(file);
+    const crop = await cropPhoto(loaded.img, loaded.url);
     busy('Reading label…');
-    const blob = await resizeImage(file);
+    const blob = await renderBlob(loaded.img, crop);
     const d = await api('/wines/scan', { method: 'POST', raw: blob, type: 'image/jpeg' });
     busy('');
     wineSheet({ ...d.draft, photo_key: d.photo_key, status: 'tried', ratings: [] }, { isNew: true, matches: d.matches, warning: d.warning });
-  } catch (err) { busy(''); toast(err.message); }
+  } catch (err) {
+    busy('');
+    if (err.message !== 'cancel') toast(err.message);
+  } finally {
+    if (loaded) URL.revokeObjectURL(loaded.url);
+  }
 }
 
 const wf = (id, label, val, attrs = '') => `<div><label class="f">${label}</label><input id="${id}" type="text" value="${esc(val ?? '')}" ${attrs}></div>`;
+const STATUS_TEXT = { cellar: 'in your cellar', wishlist: 'on your wishlist', tried: 'already in your rated list' };
+const STATUS_TAB = { cellar: 'Cellar', wishlist: 'Wishlist', tried: 'Rated' };
 function wineSheet(w, { isNew = false, matches = [], warning = null } = {}) {
   const mine = w.ratings?.find((r) => r.user_id === S.me.id)?.rating;
   const others = (w.ratings || []).filter((r) => r.user_id !== S.me.id);
+  const readOk = isNew && w.photo_key && w.name && !warning; // label was read: keep the form tucked away
   const dupe = matches.length ? `<div class="warnbox ${matches.some((m) => m.ratings.some((r) => r.rating === 'no')) ? 'bad' : ''}">
-      <b>You've seen this before:</b>${matches.map((m) => `<div style="margin-top:6px"><span data-a="openWine" data-id="${m.id}" style="text-decoration:underline;cursor:pointer">${esc(m.name)}${m.vintage ? ' ' + m.vintage : ''}</span>${m.sameVintage ? '' : ' <i>(different year)</i>'}<div class="pills">${ratingPills(m)}</div></div>`).join('')}</div>` : '';
+      <b>You've seen this before</b>${matches.map((m) => `<div class="match">
+        <div>${esc(m.name)}${m.vintage ? ' ' + m.vintage : ''}${m.sameVintage ? '' : ' <i>(different year)</i>'} is ${STATUS_TEXT[m.status]}.${m.status === 'cellar' && !m.ratings.length ? ' Have you tried it?' : ''}</div>
+        <div class="pills">${ratingPills(m)}</div>
+        <div class="mrow"><button class="tbtn" data-a="openWine" data-id="${m.id}">${m.ratings.some((r) => r.user_id === S.me.id) ? 'Open it' : 'Rate it'}</button>
+        <button class="tbtn" data-a="seeIn" data-id="${m.id}">See it in ${STATUS_TAB[m.status]}</button></div></div>`).join('')}</div>` : '';
   const rateBtn = (k) => `<button class="${k} ${mine === k ? 'on' : ''}" data-a="${isNew ? 'saveNewRated' : 'rate'}" data-r="${k}" ${isNew ? '' : `data-id="${w.id}"`}>${RLABEL[k]}</button>`;
   const bar = isNew
     ? `<div class="sheetbar"><button class="ibtn" data-a="closeSheet" aria-label="Cancel">${ICON.close}</button></div>`
     : `<div class="sheetbar"><button class="ibtn" data-a="closeSheet" aria-label="Close">${ICON.close}</button><span class="grow"></span>
         <button class="ibtn danger" data-a="delWine" data-id="${w.id}" aria-label="Delete">${ICON.trash}</button>
         <button class="ibtn ok" data-a="saveWine" data-id="${w.id}" aria-label="Save">${ICON.check}</button></div>`;
-  const sh = openSheet(`${bar}<h2>${isNew ? 'New bottle' : esc(w.name)}</h2>
+  const summary = [w.producer, w.vintage, w.varietal].filter(Boolean).join(' · ');
+  const sh = openSheet(`${bar}<h2>${esc(w.name || 'New bottle')}</h2>
+    ${readOk && summary ? `<p class="drafts">${esc(summary)}</p>` : ''}
     ${w.photo_key ? `<img class="photo" src="/api/photo/${esc(w.photo_key)}" alt="Label photo">` : ''}
-    ${isNew && !warning ? '<p class="drafts">Draft from the photo. Check it before saving.</p>' : ''}
     ${warning ? `<div class="warnbox">${esc(warning)}</div>` : ''}
     ${dupe}
-    <div class="section-h">${isNew ? 'How was it? (saves it)' : 'Your rating'}</div>
+    <div class="section-h">${isNew ? 'How was it?' : 'Your rating'}</div>
     <div class="ratebar">${['great', 'good', 'okay', 'no'].map(rateBtn).join('')}</div>
     ${others.length ? `<div class="pills" style="margin-bottom:4px">${others.map((r) => `<span class="pill ${r.rating}">${esc(userName(r.user_id))}: ${RLABEL[r.rating]}</span>`).join('')}</div>` : ''}
-    <div class="section-h">Details</div>
-    ${wf('w_name', 'Name', w.name, 'maxlength="120"')}
-    <div class="grid2">${wf('w_producer', 'Producer', w.producer)}${wf('w_varietal', 'Grape / type', w.varietal)}</div>
-    <div class="grid2">${wf('w_vintage', 'Year', w.vintage, 'inputmode="numeric"')}${wf('w_abv', 'ABV %', w.abv, 'inputmode="decimal"')}</div>
-    <div class="grid2">${wf('w_region', 'Region', w.region)}${wf('w_country', 'Country', w.country)}</div>
-    <div class="grid2">${wf('w_price', 'Price paid', w.price, 'inputmode="decimal"')}${wf('w_store', 'Bought at', w.store)}</div>
-    <div class="grid2"><div><label class="f">Kind</label><select id="w_category">${['wine', 'spirit', 'beer', 'other'].map((c) => `<option value="${c}" ${w.category === c ? 'selected' : ''}>${c[0].toUpperCase() + c.slice(1)}</option>`).join('')}</select></div>
-      ${wf('w_style', 'Style', w.style)}</div>
-    <label class="f">Notes</label><textarea id="w_notes" maxlength="1000">${esc(w.notes || '')}</textarea>
-    ${isNew ? `<div class="actions"><button class="btn" data-a="saveNewStatus" data-s="wishlist">＋ Wishlist</button><button class="btn" data-a="saveNewStatus" data-s="cellar">＋ Cellar</button></div>`
-      : `<label class="f">Where is it?</label><select id="w_status">${[['tried', 'Rated / tried'], ['wishlist', 'Wishlist'], ['cellar', 'Cellar']].map(([k, l]) => `<option value="${k}" ${w.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`}`);
+    ${isNew ? `<div class="actions"><button class="btn" data-a="saveNewStatus" data-s="wishlist">＋ Wishlist</button><button class="btn" data-a="saveNewStatus" data-s="cellar">＋ Cellar</button></div>
+      ${readOk ? '<p class="drafts">Read from the photo. Open Details to fix anything.</p>' : ''}` : ''}
+    <details class="fold" id="w_details" ${readOk ? '' : 'open'}><summary>Details</summary>
+      ${wf('w_name', 'Name', w.name, 'maxlength="120"')}
+      <div class="grid2">${wf('w_producer', 'Producer', w.producer)}${wf('w_varietal', 'Grape / type', w.varietal)}</div>
+      <div class="grid2">${wf('w_vintage', 'Year', w.vintage, 'inputmode="numeric"')}${wf('w_abv', 'ABV %', w.abv, 'inputmode="decimal"')}</div>
+      <div class="grid2">${wf('w_region', 'Region', w.region)}${wf('w_country', 'Country', w.country)}</div>
+      <div class="grid2"><div><label class="f">Kind</label><select id="w_category">${['wine', 'spirit', 'beer', 'other'].map((c) => `<option value="${c}" ${w.category === c ? 'selected' : ''}>${c[0].toUpperCase() + c.slice(1)}</option>`).join('')}</select></div>
+        ${wf('w_style', 'Style', w.style)}</div>
+    </details>
+    <details class="fold"><summary>Misc</summary>
+      <div class="grid2">${wf('w_price', 'Price paid', w.price, 'inputmode="decimal"')}${wf('w_store', 'Bought at', w.store)}</div>
+      <label class="f">Notes</label><textarea id="w_notes" maxlength="1000">${esc(w.notes || '')}</textarea>
+    </details>
+    ${isNew ? '' : `<label class="f">Where is it?</label><select id="w_status">${[['tried', 'Rated / tried'], ['wishlist', 'Wishlist'], ['cellar', 'Cellar']].map(([k, l]) => `<option value="${k}" ${w.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`}`);
   sh.dataset.photo = w.photo_key || '';
   return sh;
 }
@@ -470,6 +547,11 @@ const A = {
   wineSeg: (el) => { S.wineSeg = el.dataset.k; showWine(); },
   wineFilter: (el) => { S.wineFilter = el.dataset.k; showWine(); },
   addWineManual: () => wineSheet({ category: 'wine', status: 'tried', ratings: [] }, { isNew: true }),
+  seeIn: (el) => {
+    const w = S.wines.find((x) => x.id === Number(el.dataset.id)); if (!w) return;
+    S.wineSeg = w.status; S.wineFilter = 'all'; S.wineQ = w.name;
+    closeSheet(); showTab('wine');
+  },
   openWine: (el) => { const w = S.wines.find((x) => x.id === Number(el.dataset.id)); if (w) wineSheet(w); },
   saveNewRated: (el) => createWine({ rating: el.dataset.r, status: 'tried' }),
   saveNewStatus: (el) => createWine({ status: el.dataset.s }),

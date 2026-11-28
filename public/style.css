@@ -190,3 +190,28 @@ label.f { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4
 .sheetbar .grow { flex: 1; }
 .scanrow { display: flex; align-items: center; gap: 4px; margin-bottom: 10px; }
 .scanrow .scanbtn { flex: 1; margin: 0; }
+
+/* collapsible sections, text buttons */
+details.fold { margin-top: 12px; }
+details.fold > summary { list-style: none; cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .6px; }
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary::before { content: '▸'; transition: transform .15s; }
+details.fold[open] > summary::before { transform: rotate(90deg); }
+.tbtn { background: none; border: 0; color: var(--accent); font-weight: 700; min-height: 44px; padding: 0 16px 0 0; cursor: pointer; }
+.match { margin-top: 8px; }
+.mrow { display: flex; flex-wrap: wrap; }
+
+/* crop overlay */
+.cropper { position: fixed; inset: 0; z-index: 60; background: #000; overflow: hidden; display: flex; align-items: center; justify-content: center; padding-bottom: 90px; }
+.cstage { position: relative; line-height: 0; touch-action: none; }
+.cstage img { max-width: 100vw; max-height: calc(100dvh - 110px); display: block; user-select: none; -webkit-user-drag: none; }
+.cbox { position: absolute; border: 2px solid #fff; box-shadow: 0 0 0 9999px rgba(0,0,0,.6); touch-action: none; }
+.cbox i { position: absolute; width: 48px; height: 48px; }
+.cbox i::after { content: ''; position: absolute; width: 20px; height: 20px; border: 0 solid #fff; }
+.cbox i[data-h=nw] { left: -24px; top: -24px; } .cbox i[data-h=nw]::after { right: 6px; bottom: 6px; border-width: 4px 0 0 4px; }
+.cbox i[data-h=ne] { right: -24px; top: -24px; } .cbox i[data-h=ne]::after { left: 6px; bottom: 6px; border-width: 4px 4px 0 0; }
+.cbox i[data-h=sw] { left: -24px; bottom: -24px; } .cbox i[data-h=sw]::after { right: 6px; top: 6px; border-width: 0 0 4px 4px; }
+.cbox i[data-h=se] { right: -24px; bottom: -24px; } .cbox i[data-h=se]::after { left: 6px; top: 6px; border-width: 0 4px 4px 0; }
+.cbar { position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 12px); display: flex; justify-content: space-between; align-items: center; padding: 0 16px; }
+.cbar .ibtn { color: #fff; } .cbar .ibtn.ok { color: #7be495; }
+.ctxt { background: none; border: 0; color: #fff; font-weight: 700; min-height: 48px; padding: 0 12px; }
