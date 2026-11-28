@@ -1,7 +1,7 @@
 // Cork & Cart - Cloudflare Worker API (v0.1.0)
 // Static frontend is served from /public by the assets binding; this Worker only handles /api/*.
 
-const VERSION = '0.1.3';
+const VERSION = '0.1.4';
 const MAX_USERS = 2;
 const enc = new TextEncoder();
 
@@ -259,7 +259,7 @@ function wineFields(b, partial = false) {
   set('price', num(b.price));
   set('store', str(b.store, 80));
   set('notes', str(b.notes, 1000));
-  if (!partial || 'status' in b) f.status = ['wishlist', 'cellar', 'tried'].includes(b.status) ? b.status : 'tried';
+  if (!partial || 'status' in b) f.status = ['wishlist', 'tried'].includes(b.status) ? b.status : 'tried';
   if (partial && 'name' in b && !f.name) throw new HttpError(400, 'Name is required');
   return f;
 }

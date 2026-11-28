@@ -1,5 +1,5 @@
 // Minimal service worker: lets the app install and open offline-ish. API calls are never cached.
-const CACHE = 'cork-cart-v0.1.3';
+const CACHE = 'cork-cart-v0.1.4';
 const SHELL = ['/', '/style.css', '/app.js', '/manifest.webmanifest'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

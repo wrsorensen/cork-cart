@@ -267,7 +267,7 @@ function showWine() {
       <button class="ibtn" data-a="scanPick" aria-label="Choose a photo from your gallery">${ICON.image}</button></div>
     <input id="scanCam" type="file" accept="image/*" capture="environment" hidden>
     <input id="scanInput" type="file" accept="image/*" hidden>
-    <div class="seg">${[['tried', 'Rated'], ['wishlist', 'Wishlist'], ['cellar', 'Cellar']].map(([k, l]) => `<button data-a="wineSeg" data-k="${k}" class="${S.wineSeg === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+    <div class="seg">${[['tried', 'Rated'], ['wishlist', 'Wishlist']].map(([k, l]) => `<button data-a="wineSeg" data-k="${k}" class="${S.wineSeg === k ? 'on' : ''}">${l}</button>`).join('')}</div>
     <input id="wineQ" type="text" placeholder="Search by name, producer, grape…" value="${esc(S.wineQ)}" autocomplete="off">
     <div class="chips" style="margin-top:8px">${[['all', 'All'], ['keep', '👍 Keepers'], ['avoid', '🚫 Avoid']].map(([k, l]) => `<button class="chip ${S.wineFilter === k ? 'on' : ''}" data-a="wineFilter" data-k="${k}">${l}</button>`).join('')}
       <button class="chip ghost" data-a="addWineManual">＋ Add by hand</button></div>
@@ -412,8 +412,8 @@ function makeName(d) {
   if (d.vintage && !nm.includes(String(d.vintage))) parts.push(d.vintage);
   return parts.join(' ');
 }
-const STATUS_TEXT = { cellar: 'in your cellar', wishlist: 'on your wishlist', tried: 'already in your rated list' };
-const STATUS_TAB = { cellar: 'Cellar', wishlist: 'Wishlist', tried: 'Rated' };
+const STATUS_TEXT = { wishlist: 'on your wishlist', tried: 'already in your rated list' };
+const STATUS_TAB = { wishlist: 'Wishlist', tried: 'Rated' };
 function wineSheet(w, { isNew = false, matches = [], warning = null } = {}) {
   const mine = w.ratings?.find((r) => r.user_id === S.me.id)?.rating;
   const others = (w.ratings || []).filter((r) => r.user_id !== S.me.id);
@@ -421,7 +421,7 @@ function wineSheet(w, { isNew = false, matches = [], warning = null } = {}) {
   const readOk = isNew && w.photo_key && w.name && !warning; // label was read: keep the form tucked away
   const dupe = matches.length ? `<div class="warnbox ${matches.some((m) => m.ratings.some((r) => r.rating === 'no')) ? 'bad' : ''}">
       <b>You've seen this before</b>${matches.map((m) => `<div class="match">
-        <div>${esc(m.name)}${m.vintage ? ' ' + m.vintage : ''}${m.sameVintage ? '' : ' <i>(different year)</i>'} is ${STATUS_TEXT[m.status]}.${m.status === 'cellar' && !m.ratings.length ? ' Have you tried it?' : ''}</div>
+        <div>${esc(m.name)}${m.vintage ? ' ' + m.vintage : ''}${m.sameVintage ? '' : ' <i>(different year)</i>'} is ${STATUS_TEXT[m.status]}.${m.status === 'wishlist' && !m.ratings.length ? ' Have you tried it?' : ''}</div>
         <div class="pills">${ratingPills(m)}</div>
         <div class="mrow"><button class="tbtn" data-a="openWine" data-id="${m.id}">${m.ratings.some((r) => r.user_id === S.me.id) ? 'Open it' : 'Rate it'}</button>
         <button class="tbtn" data-a="seeIn" data-id="${m.id}">See it in ${STATUS_TAB[m.status]}</button></div></div>`).join('')}</div>` : '';
@@ -440,7 +440,7 @@ function wineSheet(w, { isNew = false, matches = [], warning = null } = {}) {
     <div class="section-h">${isNew ? 'How was it?' : 'Your rating'}</div>
     <div class="ratebar">${['great', 'good', 'okay', 'no'].map(rateBtn).join('')}</div>
     ${others.length ? `<div class="pills" style="margin-bottom:4px">${others.map((r) => `<span class="pill ${r.rating}">${esc(userName(r.user_id))}: ${RLABEL[r.rating]}</span>`).join('')}</div>` : ''}
-    ${isNew ? `<div class="actions"><button class="btn" data-a="saveNewStatus" data-s="wishlist">＋ Wishlist</button><button class="btn" data-a="saveNewStatus" data-s="cellar">＋ Cellar</button></div>
+    ${isNew ? `<div class="actions"><button class="btn" data-a="saveNewStatus" data-s="wishlist">＋ Add to wishlist</button></div>
       ${readOk ? '<p class="drafts">Read from the photo. Open Details to fix anything.</p>' : ''}` : ''}
     <details class="fold" id="w_details" ${readOk ? '' : 'open'}><summary>Details</summary>
       ${wf('w_name', 'Name', w.name, 'maxlength="120"')}
@@ -454,7 +454,7 @@ function wineSheet(w, { isNew = false, matches = [], warning = null } = {}) {
       <div class="grid2">${wf('w_price', 'Price paid', w.price, 'inputmode="decimal"')}${wf('w_store', 'Bought at', w.store)}</div>
       <label class="f">Notes</label><textarea id="w_notes" maxlength="1000">${esc(w.notes || '')}</textarea>
     </details>
-    ${isNew ? '' : `<label class="f">Where is it?</label><select id="w_status">${[['tried', 'Rated / tried'], ['wishlist', 'Wishlist'], ['cellar', 'Cellar']].map(([k, l]) => `<option value="${k}" ${w.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`}`);
+    ${isNew ? '' : `<label class="f">Where is it?</label><select id="w_status">${[['tried', 'Rated / tried'], ['wishlist', 'Wishlist']].map(([k, l]) => `<option value="${k}" ${w.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`}`);
   sh.dataset.photo = w.photo_key || '';
   return sh;
 }
