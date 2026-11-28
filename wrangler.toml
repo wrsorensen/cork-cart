@@ -10,7 +10,7 @@ run_worker_first = ["/api/*"]
 [[d1_databases]]
 binding = "DB"
 database_name = "cork-cart-db"
-database_id = "REPLACE_WITH_D1_ID"
+database_id = "c40e429f-33ea-4af8-93a6-db4e15e0c6eb"
 migrations_dir = "migrations"
 
 [[r2_buckets]]
