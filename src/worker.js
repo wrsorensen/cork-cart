@@ -1,7 +1,7 @@
 // Cork & Cart - Cloudflare Worker API (v0.1.0)
 // Static frontend is served from /public by the assets binding; this Worker only handles /api/*.
 
-const VERSION = '0.1.5';
+const VERSION = '0.1.6';
 const MAX_USERS = 2;
 const enc = new TextEncoder();
 
@@ -419,6 +419,7 @@ route('PATCH', '/api/shop/:id', async ({ env, user, params, body }) => {
   }
   if ('qty' in body) f.qty = str(body.qty, 30);
   if ('staple' in body) f.staple = bool01(body.staple);
+  if ('icon' in body) f.icon = typeof body.icon === 'string' && /^[a-z0-9-]{1,30}$/.test(body.icon) ? body.icon : null;
   if ('checked' in body) {
     f.checked = bool01(body.checked);
     f.checked_by = body.checked ? user.id : null;

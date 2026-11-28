@@ -161,6 +161,51 @@ function listSheet(kind) {
   return sh;
 }
 
+
+// ---------- shopping icons ----------
+// First matching rule wins, so specific phrases come before general ones. Any item can be overridden by tapping it.
+const ICON_RULES = [
+  ['toiletpaper', /toilet paper|\btp\b|bath(room)? tissue/], ['papertowel', /paper towel/], ['tissue', /tissue|kleenex/],
+  ['jar', /peanut butter|almond butter|jam\b|jelly|\bjar\b|salsa|pickle|sauce|honey|nutella|spread/],
+  ['pineapple', /pineapple/], ['icecream', /ice cream|gelato|popsicle|sorbet/], ['sausage', /sausage|hot dog|bratwurst|\bbrats?\b|salami|pepperoni/],
+  ['orange', /orange|clementine|tangerine|mandarin/], ['juice', /juice|lemonade|smoothie/],
+  ['apple', /apple/], ['banana', /banana/], ['lemon', /lemon|\blimes?\b/], ['grape', /grape/], ['cherry', /cherr|berry|berries/],
+  ['avocado', /avocado|guac/], ['tomato', /tomato/], ['potato', /potato|\bfries\b|tater/], ['onion', /onion|shallot|garlic/],
+  ['carrot', /carrot/], ['pepper', /pepper|jalape|chili|chile/], ['mushroom', /mushroom/],
+  ['salad', /salad|lettuce|spinach|kale|arugula|greens|cucumber/],
+  ['plant', /broccoli|cauliflower|celery|herb|basil|cilantro|parsley|asparagus|zucchini|squash|cabbage|veggie|vegetable/],
+  ['egg', /\beggs?\b/], ['cheese', /cheese|parmesan|mozzarella|feta/], ['milk', /milk|cream|half.?and.?half|creamer/],
+  ['butter', /butter|margarine/], ['yogurt', /yogurt|yoghurt|kefir/],
+  ['chicken', /chicken|turkey|wings?\b|drumstick|poultry/],
+  ['meat', /beef|steak|pork|bacon|\bham\b|ground|meat|lamb|\bribs?\b|brisket/],
+  ['fish', /fish|salmon|tuna|shrimp|\bcod\b|tilapia|seafood|crab|lobster/],
+  ['bread', /bread|bagel|\bbuns?\b|toast|tortilla|\bwraps?\b|\brolls?\b|pita|naan/],
+  ['cake', /cake|brownie|muffin|pastry|donut|doughnut/], ['cookie', /cookie|cracker|biscuit/], ['candy', /candy|chocolate|\bgum\b|\bmints?\b/],
+  ['pasta', /pasta|spaghetti|noodle|macaroni|ramen/], ['rice', /\brice\b|quinoa|beans?\b|lentil/],
+  ['grain', /cereal|\boats?\b|granola|flour|sugar|grain/], ['soup', /soup|broth|stock/],
+  ['chips', /chips|crisps|pretzel|popcorn|snack|\bnuts?\b|almonds?/],
+  ['can', /\bcans?\b|canned|soda|seltzer|sparkling water|\bcola\b|coke|pepsi|tonic/],
+  ['pizza', /pizza/], ['burger', /burger|sandwich|\btacos?\b|burrito/],
+  ['coffee', /coffee|espresso|\btea\b|latte/], ['beer', /beer|\bale\b|\bipa\b|lager|stout|cider/],
+  ['champagne', /champagne|prosecco|\bcava\b|sparkling wine/],
+  ['wine', /wine|ros[eé]|merlot|cabernet|pinot|chardonnay|malbec|sauvignon|riesling/],
+  ['bottle', /vodka|whiskey|whisky|bourbon|\bgin\b|\brum\b|tequila|liquor|scotch|brandy|water|bottle/],
+  ['spray', /cleaner|spray|windex|disinfect|lysol|bleach/],
+  ['toothpaste', /toothpaste|mouthwash|floss|toothbrush/],
+  ['soap', /soap|detergent|laundry|dish|shampoo|conditioner|body wash|lotion|sanitizer/],
+  ['trash', /trash bag|garbage|bin liner/], ['bag', /\bbags?\b|\bfoil\b|parchment|ziploc|plastic wrap/],
+  ['bulb', /bulb|light/], ['battery', /batter(y|ies)/], ['pill', /vitamin|advil|tylenol|ibuprofen|medicine|\bmeds\b|allergy/],
+  ['bandage', /band.?aid|bandage/], ['paw', /\bdog\b|\bcat\b|\bpet\b|treats|kibble|litter/], ['flower', /flower|bouquet/],
+  ['baby', /diaper|\bbaby\b|formula|wipes/], ['snowflake', /frozen/],
+];
+function shopIconKey(item) {
+  if (item.icon && ICON_PATHS[item.icon]) return item.icon;
+  const n = String(item.name || '').toLowerCase();
+  for (const [k, re] of ICON_RULES) if (re.test(n)) return k;
+  return null;
+}
+const iconSvg = (key, size = 22) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[key]}</svg>`;
+
 // ---------- shopping ----------
 function showShop() {
   ensureCur('shop');
@@ -182,13 +227,14 @@ function renderShop() {
   if (!el) return;
   const open = S.items.filter((i) => !i.checked);
   const done = S.items.filter((i) => i.checked);
-  const row = (i) => `<div class="row ${i.checked ? 'done' : ''}">
-      <button class="check" data-a="toggleShop" data-id="${i.id}" aria-label="Toggle ${esc(i.name)}">✓</button>
-      <div class="grow" data-a="editShop" data-id="${i.id}"><div class="t">${esc(i.name)}${i.qty ? ` <span class="badge">${esc(i.qty)}</span>` : ''}${i.staple ? ' ★' : ''}</div>
-      <div class="sub">${i.checked && i.checked_by ? `got it · ${esc(userName(i.checked_by))}` : `added by ${esc(userName(i.added_by))}`}</div></div></div>`;
+  const row = (i) => `<div class="srow ${i.checked ? 'done' : ''}">
+      <button class="check" data-a="toggleShop" data-id="${i.id}" aria-label="Toggle ${esc(i.name)}"></button>
+      <span class="sico ${shopIconKey(i) ? '' : 'none'}">${iconSvg(shopIconKey(i) || 'cart')}</span>
+      <div class="sname" data-a="editShop" data-id="${i.id}">${esc(i.name)}${i.qty ? ` <span class="badge">${esc(i.qty)}</span>` : ''}${i.staple ? ' <span class="star">★</span>' : ''}</div>
+      <span class="swho" title="${i.checked && i.checked_by ? 'got it' : 'added'} by ${esc(userName(i.checked && i.checked_by ? i.checked_by : i.added_by))}">${esc(initial(i.checked && i.checked_by ? i.checked_by : i.added_by))}</span></div>`;
   el.innerHTML = (open.length ? open.map(row).join('') : '<div class="empty">Nothing on the list 🎉</div>') +
     (done.length ? `<div class="section-h">In the cart (${done.length})</div>${done.map(row).join('')}` : '');
-  $('#itemsFoot').innerHTML = done.length ? `<button class="btn block" data-a="clearChecked">Clear checked items</button>` : '';
+  $('#itemsFoot').innerHTML = done.length ? `<button class="tbtn" data-a="clearChecked">Clear checked items</button>` : '';
 }
 function editShop(id) {
   const i = S.items.find((x) => x.id === id);
@@ -197,7 +243,9 @@ function editShop(id) {
     <label class="f">Item</label><input id="e_name" type="text" value="${esc(i.name)}" maxlength="120">
     <label class="f">Quantity / note</label><input id="e_qty" type="text" value="${esc(i.qty || '')}" maxlength="30" placeholder="e.g. 2, 1 lb">
     <label class="f"><input type="checkbox" id="e_staple" ${i.staple ? 'checked' : ''}> ★ Staple (comes back unchecked when you clear the cart)</label>
-    <div class="actions"><button class="btn danger" data-a="delShop" data-id="${id}">Delete</button><button class="btn primary" data-a="saveShop" data-id="${id}">Save</button></div>`);
+    <label class="f">Icon</label>
+    <div class="igrid" id="e_icons"><button type="button" class="iopt ${i.icon ? '' : 'on'}" data-a="pickIcon" data-k="auto"><small>Auto</small></button>${Object.keys(ICON_PATHS).sort().map((k) => `<button type="button" class="iopt ${i.icon === k ? 'on' : ''}" data-a="pickIcon" data-k="${k}" aria-label="${k}">${iconSvg(k, 24)}</button>`).join('')}</div>
+    <div class="actions"><button class="btn danger" data-a="delShop" data-id="${id}">Delete</button><button class="btn primary" data-a="saveShop" data-id="${id}">Save</button></div>`).dataset.icon = i.icon || 'auto';
 }
 
 // ---------- to-dos ----------
@@ -546,8 +594,13 @@ const A = {
     run(() => api(`/shop/${i.id}`, { method: 'PATCH', body: { checked: !!i.checked } })).then(refreshShop);
   },
   editShop: (el) => editShop(Number(el.dataset.id)),
+  pickIcon: (el) => {
+    document.querySelector('.sheet').dataset.icon = el.dataset.k;
+    document.querySelectorAll('#e_icons .iopt').forEach((b) => b.classList.toggle('on', b === el));
+  },
   saveShop: (el) => run(async () => {
-    await api(`/shop/${el.dataset.id}`, { method: 'PATCH', body: { name: $('#e_name').value, qty: $('#e_qty').value, staple: $('#e_staple').checked } });
+    const ic = document.querySelector('.sheet').dataset.icon;
+    await api(`/shop/${el.dataset.id}`, { method: 'PATCH', body: { name: $('#e_name').value, qty: $('#e_qty').value, staple: $('#e_staple').checked, icon: ic === 'auto' ? null : ic } });
     closeSheet(); await refreshShop();
   }),
   delShop: (el) => run(async () => { await api(`/shop/${el.dataset.id}`, { method: 'DELETE' }); closeSheet(); await refreshShop(); }),

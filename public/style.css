@@ -229,3 +229,21 @@ details.fold[open] > summary::before { transform: rotate(90deg); }
 .vname { font-weight: 600; margin-bottom: 4px; overflow-wrap: anywhere; }
 .vnote { font-style: italic; color: var(--muted); margin: 8px 0 0; }
 .photo.small { max-height: 140px; margin-top: 8px; }
+
+/* shopping list: slim single-line rows */
+.srow { display: flex; align-items: center; min-height: 44px; border-bottom: 1px solid var(--line); }
+.srow .check { position: relative; flex: none; width: 44px; height: 44px; border: 0; background: none; padding: 0; }
+.srow .check::before { content: ''; position: absolute; inset: 11px; border: 2px solid var(--line); border-radius: 50%; }
+.srow.done .check::before { background: var(--great); border-color: var(--great); }
+.srow.done .check::after { content: ''; position: absolute; left: 17px; top: 14px; width: 6px; height: 11px; border: solid #fff; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
+.sico { flex: none; width: 26px; display: grid; place-items: center; color: var(--accent); margin-right: 8px; }
+.sico.none { color: var(--muted); opacity: .35; }
+.sname { flex: 1; min-width: 0; padding: 10px 0; font-weight: 600; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.srow.done .sname { text-decoration: line-through; color: var(--muted); font-weight: 500; }
+.srow.done .sico { opacity: .4; }
+.star { color: var(--okay); font-size: 13px; }
+.swho { flex: none; font-size: 11px; font-weight: 700; color: var(--muted); width: 20px; text-align: center; margin-right: 2px; }
+.igrid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; margin-bottom: 4px; }
+.iopt { height: 44px; border: 0; border-radius: 10px; background: none; color: var(--fg); display: grid; place-items: center; cursor: pointer; }
+.iopt.on { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
+.iopt small { font-weight: 700; font-size: 12px; }

@@ -1,4 +1,4 @@
-# Cork & Cart — v0.1.5
+# Cork & Cart — v0.1.6
 
 Shared app for two: shopping lists (per store), to-dos (per location), wine/liquor log (Rated + To Try) with label scanning and Great / Good / Okay / No ratings.
 
@@ -17,7 +17,7 @@ Shared app for two: shopping lists (per store), to-dos (per location), wine/liqu
 5. Android: Chrome menu → *Install app*. iPhone: Safari → Share → *Add to Home Screen*.
 
 ## Database changes
-Migrations 0001 and 0002 are already applied to the live D1 database. Add future changes as `0002_*.sql`, `0003_*.sql`, and apply with `npm run db:remote`.
+Migrations 0001, 0002 and 0003 are already applied to the live D1 database. Add future changes as `0002_*.sql`, `0003_*.sql`, and apply with `npm run db:remote`.
 
 ## Local dev
 `npm install`, create `.dev.vars` (SETUP_CODE, ANTHROPIC_API_KEY), `npm run db:local`, `npm run dev`.
