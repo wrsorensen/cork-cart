@@ -54,7 +54,12 @@ function openSheet(html) {
   root.innerHTML = `<div class="backdrop" data-a="closeBackdrop"><div class="sheet" role="dialog">${html}</div></div>`;
   return root.querySelector('.sheet');
 }
-function closeSheet() { $('#sheetRoot').innerHTML = ''; }
+function closeSheet() {
+  const sh = document.querySelector('#sheetRoot .sheet');
+  const orphan = sh && sh.dataset.orphan;
+  if (orphan) fetch('/api/photo/' + encodeURIComponent(orphan), { method: 'DELETE' }).catch(() => {}); // photo that never got attached to an item
+  $('#sheetRoot').innerHTML = '';
+}
 const sheetOpen = () => !!$('#sheetRoot').firstChild;
 
 // ---------- boot / auth ----------
@@ -280,7 +285,7 @@ function photoItemSheet(d) {
   const list = S.lists.shop.find((l) => l.id === S.cur.shop);
   const onList = d.name && S.items.some((i) => i.name.trim().toLowerCase() === d.name.trim().toLowerCase());
   const sh = openSheet(`<div class="sheetbar"><button class="ibtn" data-a="closeSheet" aria-label="Close">${ICON.close}</button></div>
-    ${d.photo_key ? `<img class="photo" src="/api/photo/${esc(d.photo_key)}" alt="Product photo">` : ''}
+    ${d.photo_key ? `<div id="p_photo"><img class="photo" src="/api/photo/${esc(d.photo_key)}" alt="Product photo"><button class="tbtn" data-a="removePhoto">Remove photo</button></div>` : ''}
     ${d.borrowed ? '<p class="drafts">Picture borrowed from Open Food Facts.</p>' : ''}
     ${d.warning ? `<div class="warnbox">${esc(d.warning)}</div>` : ''}
     ${onList ? '<p class="drafts">Already on your list. Add it again if you want a second one.</p>' : ''}
@@ -288,6 +293,7 @@ function photoItemSheet(d) {
     <label class="f">Quantity / note</label><input id="p_qty" type="text" maxlength="30" placeholder="optional, e.g. 2">
     <div class="actions"><button class="btn primary" data-a="addPhotoItem">Add to ${esc(list ? list.name : 'list')}</button></div>`);
   sh.dataset.photo = d.photo_key || '';
+  sh.dataset.orphan = d.photo_key || ''; // deleted again if you close this sheet without adding
   if (!d.name) $('#p_name').focus();
 }
 
@@ -663,8 +669,17 @@ const A = {
   addPhotoItem: () => run(async () => {
     const name = $('#p_name').value.trim();
     if (!name) { toast('Give it a name first'); return; }
-    await api('/shop', { method: 'POST', body: { list_id: S.cur.shop, name, qty: $('#p_qty').value, photo_key: document.querySelector('.sheet').dataset.photo || null } });
+    const sh = document.querySelector('.sheet');
+    await api('/shop', { method: 'POST', body: { list_id: S.cur.shop, name, qty: $('#p_qty').value, photo_key: sh.dataset.photo || null } });
+    sh.dataset.orphan = ''; // now attached, so closing must not delete it
     closeSheet(); toast('Added'); await refreshShop();
+  }),
+  removePhoto: () => run(async () => {
+    const sh = document.querySelector('.sheet');
+    const k = sh.dataset.photo;
+    sh.dataset.photo = ''; sh.dataset.orphan = '';
+    $('#p_photo')?.remove();
+    if (k) await api(`/photo/${encodeURIComponent(k)}`, { method: 'DELETE' });
   }),
   editShop: (el) => editShop(Number(el.dataset.id)),
   pickIcon: (el) => {

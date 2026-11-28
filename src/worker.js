@@ -1,7 +1,7 @@
 // Cork & Cart - Cloudflare Worker API (v0.1.0)
 // Static frontend is served from /public by the assets binding; this Worker only handles /api/*.
 
-const VERSION = '0.1.11';
+const VERSION = '0.1.12';
 const MAX_USERS = 2;
 const enc = new TextEncoder();
 
@@ -216,18 +216,20 @@ async function readLabel(env, bytes, mediaType) {
 
 const SHOP_SYSTEM = `You help add ONE item to a household shopping list from a photo of a product, box, bottle or package (or sometimes just its barcode).
 Reply with ONLY one JSON object, no prose, no code fences:
-{"name":string|null,"barcode":string|null,"package_visible":boolean,"note":string|null}
+{"name":string|null,"barcode":string|null,"barcode_closeup":boolean,"note":string|null}
 Rules:
 - name: a SHORT generic shopping-list name, 1 to 4 words, in Title Case (for example "Pineapple Juice", "Greek Yogurt", "Paper Towels"). No brand, size, flavor description or marketing text. Keep a brand only when it is the product itself (for example "Cheerios"). Use null if you cannot tell what the product is.
 - barcode: the digits printed under a UPC/EAN barcode if you can read them clearly (digits only, no spaces), otherwise null. Never guess digits.
-- package_visible: true if the front or body of the product or package is clearly in the photo; false if the photo is mostly just a barcode or label strip where you could not show someone what the product looks like.
+- barcode_closeup: true if the person is clearly photographing the barcode itself (the barcode or the strip of label around it is a main subject of the photo, even if part of the package is also in frame); false if the photo is of the product front or body.
 - If several products are visible, describe only the most prominent one.
 - note: a short reason only when name is null.`;
 
 function cleanShopScan(d) {
   const name = str(d.name, 60);
   const barcode = typeof d.barcode === 'string' || typeof d.barcode === 'number' ? String(d.barcode).replace(/\D/g, '') : '';
-  return { name, barcode: validGtin(barcode) ? barcode : null, packageVisible: d.package_visible !== false, note: str(d.note, 200) };
+  const good = validGtin(barcode) ? barcode : null;
+  // a readable barcode, or a barcode close-up, means the person was scanning a barcode, not taking a picture of the product
+  return { name, barcode: good, barcodeShot: d.barcode_closeup === true || !!good, note: str(d.note, 200) };
 }
 
 // UPC/EAN check-digit test: catches misread digits so we never look up a wrong product.
@@ -541,8 +543,8 @@ route('POST', '/api/shop/scan', async ({ env, request }) => {
     await env.PHOTOS.put('labels/' + key, b, { httpMetadata: { contentType: type } });
     return key;
   };
-  if (read && !read.packageVisible) {
-    // photo is just a barcode: don't keep it, borrow a real product picture instead
+  if (read && read.barcodeShot) {
+    // barcode photo: never keep it. Borrow the real product picture instead (or show none).
     const found = read.barcode ? await lookupBarcode(env, read.barcode) : null;
     if (found?.image) {
       photo_key = await save(found.image.bytes, found.image.type);
@@ -690,6 +692,15 @@ route('POST', '/api/wines/scan', async ({ env, request }) => {
   }
   const matches = draft.name ? findMatches(draft, await loadWines(env)) : [];
   return { photo_key, draft, matches, warning };
+});
+
+route('DELETE', '/api/photo/:id', async ({ env, params }) => {
+  if (!/^[a-f0-9-]{36}\.(jpg|png|webp)$/.test(params.id)) throw new HttpError(404, 'Not found');
+  const used =
+    (await env.DB.prepare('SELECT COUNT(*) c FROM shop_items WHERE photo_key=?').bind(params.id).first()).c +
+    (await env.DB.prepare('SELECT COUNT(*) c FROM wines WHERE photo_key=?').bind(params.id).first()).c;
+  if (!used) await env.PHOTOS.delete('labels/' + params.id); // only photos not attached to anything
+  return { ok: true, deleted: !used };
 });
 
 route('GET', '/api/photo/:id', async ({ env, params }) => {
