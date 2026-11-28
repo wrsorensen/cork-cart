@@ -17,6 +17,7 @@ Current version: v0.1.11. Items are in rough priority order; Will decides what i
 
 ## Smaller ideas
 - Copy/share the shopping list as text (Alysha has the app, so low priority).
+- H-E-B product index from H-E-B's public sitemaps (siteindex.xml -> productSitemap 1-3): search by name, save the exact product page link on the item. Idea came from a handoff Will pasted (another AI wrote it); UNVERIFIED: sitemap contents/terms of use, index size vs Cloudflare free-tier limits, and whether it beats the plain H-E-B search link. Revisit after testing v0.1.11's Find at H-E-B button. Needs Will's OK before any other AI also edits this repo.
 - Pick your H-E-B store, then maybe show aisle/price later (searchable in the H-E-B app today).
 - Full fridge/pantry photo audit (spot everything running low from one picture). Will asked for this to wait.
 - Attach/replace a photo on an existing shopping item.
