@@ -9,7 +9,7 @@ const S = {
   items: [], todos: [], wines: [],
   todoFilter: 'all',
   wineSeg: 'tried', wineFilter: 'all', wineQ: '',
-  recipes: [], recQ: '', pendingShare: null, dislikes: [], found: [],
+  recipes: [], recQ: '', recTags: [], tagTried: false, pendingShare: null, dislikes: [], found: [],
 };
 
 const $ = (s) => document.querySelector(s);
@@ -383,9 +383,10 @@ function editShop(id) {
 
 // ---------- recipes ----------
 function showRecipes() {
-  view.innerHTML = `<div class="searchrow"><input id="recQ" type="text" placeholder="Search recipes…" value="${esc(S.recQ)}" autocomplete="off">
+  view.innerHTML = `<div class="searchrow"><span class="sicon">${ICON.search}</span>
+      <input id="recQ" type="text" placeholder="Search pasta, steak, shrimp…" value="${esc(S.recQ)}" autocomplete="off">
       <button class="ibtn ok" data-a="addRecipe" aria-label="Add a recipe">${ICON.plus}</button></div>
-    <div id="recipes"></div>`;
+    <div id="recChips"></div><div id="recipes"></div>`;
   $('#recQ').addEventListener('input', (e) => { S.recQ = e.target.value; renderRecipes(); });
   renderRecipes();
   refreshRecipes();
@@ -395,17 +396,34 @@ async function refreshRecipes() {
   if (!d || S.tab !== 'recipes') return;
   S.recipes = d.recipes;
   renderRecipes();
+  if (!S.tagTried && d.recipes.some((r) => !r.tags.length)) { // older recipes get search tags, a few at a time
+    S.tagTried = true;
+    api('/recipes/tag-missing', { method: 'POST', body: {} }).then(() => refreshRecipes()).catch(() => {});
+  }
+}
+const singular = (w) => (w.length > 3 && w.endsWith('es') ? w.slice(0, -2) : w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w);
+// "pasta, steak" shows recipes with pasta OR steak; words inside one part must all appear ("italian shrimp")
+function recipeMatches(r, q, tags) {
+  if (tags.length && !tags.some((t) => r.tags.includes(t))) return false;
+  const parts = q.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+  if (!parts.length) return true;
+  return parts.some((part) => part.split(/\s+/).every((w) => r.text.includes(w) || r.text.includes(singular(w))));
 }
 function renderRecipes() {
   const el = $('#recipes');
   if (!el) return;
-  const q = S.recQ.trim().toLowerCase();
-  const list = S.recipes.filter((r) => !q || `${r.title} ${r.source_name || ''}`.toLowerCase().includes(q));
+  // quick-filter chips from the tags your recipes actually have
+  const counts = new Map();
+  for (const r of S.recipes) for (const t of r.tags) counts.set(t, (counts.get(t) || 0) + 1);
+  const top = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 18).map((x) => x[0]);
+  S.recTags = S.recTags.filter((t) => counts.has(t));
+  $('#recChips').innerHTML = top.length ? `<div class="chips">${top.map((t) => `<button class="chip ${S.recTags.includes(t) ? 'on' : ''}" data-a="recTag" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : '';
+  const list = S.recipes.filter((r) => recipeMatches(r, S.recQ, S.recTags));
   el.innerHTML = list.length ? list.map((r) => `<div class="rrow" data-a="openRecipe" data-id="${r.id}">
-      <div class="rth" style="${r.cover ? `background-image:url('/api/photo/${esc(r.cover)}')` : ''}">${r.cover ? '' : '🍳'}</div>
+      <div class="rth" style="${r.cover ? `background-image:url('/api/photo/${esc(r.cover)}')` : ''}">${r.cover ? '' : '🧑‍🍳'}</div>
       <div class="rinfo"><div class="t">${esc(r.title)}</div>
-      <div class="sub">${esc([r.source_name, r.ing_count ? `${r.ing_count} ingredients` : '', r.added_by ? `saved by ${userName(r.added_by)}` : ''].filter(Boolean).join(' · '))}</div></div></div>`).join('')
-    : `<div class="empty">${q ? 'No matches.' : 'No recipes yet. Tap ＋ to add one from screenshots or a link.'}</div>`;
+      <div class="sub">${esc([r.tags.slice(0, 3).join(', '), r.ing_count ? `${r.ing_count} ingredients` : '', r.added_by ? `saved by ${userName(r.added_by)}` : ''].filter(Boolean).join(' · '))}</div></div></div>`).join('')
+    : `<div class="empty">${S.recQ || S.recTags.length ? 'No matches. Tip: separate words with commas to see several kinds at once.' : 'No recipes yet. Tap ＋ to add one from screenshots or a link.'}</div>`;
 }
 
 // photo bookkeeping shared by the add sheet and the editor (state lives on the sheet element)
@@ -463,6 +481,7 @@ function recipeEditor(r, { isNew = false, warning = null, orphans = [] } = {}) {
     ${warning && !(r.ingredients || []).length ? '<p class="drafts">Tip: if the ingredients are written under the video, copy that text and tap <b>Paste a caption</b> below.</p>' : ''}
     <div id="r_cover"></div>
     <label class="f">Name</label><input id="r_title" type="text" value="${esc(r.title || '')}" maxlength="120" placeholder="What are we cooking?" autocomplete="off">
+    <label class="f">Tags (for searching, separated by commas)</label><input id="r_tags" type="text" value="${esc((r.tags || []).join(', '))}" placeholder="leave empty and we'll suggest some" autocomplete="off">
     <label class="f">Link</label><input id="r_src" type="text" inputmode="url" value="${esc(r.source_url || '')}" placeholder="optional" autocomplete="off">
     <a class="tbtn" id="r_open" href="${esc(r.source_url || '#')}" target="_blank" rel="noopener" ${r.source_url ? '' : 'hidden'}>Open original ↗</a>
     <button class="btn primary block" data-a="recipeShop" style="margin-top:10px">Add ingredients to shopping list</button>
@@ -511,6 +530,13 @@ function refreshFindBtn(sh) {
   const n = (getSuggest(sh)?.candidates || []).length;
   btn.textContent = n ? `🔎 Similar recipes (${n} saved)` : '🔎 Find a similar recipe online';
 }
+// "find more" opens a ready-made Google search (free) instead of another paid Claude search
+const googleUrl = (q) => 'https://www.google.com/search?q=' + encodeURIComponent(/recipe/i.test(q) ? q : q + ' recipe');
+function fallbackQuery() {
+  const title = document.querySelector('#r_title')?.value.trim() || '';
+  const notes = (document.querySelector('#r_notes')?.value || '').split('\n')[0].slice(0, 80);
+  return `${title} ${notes}`.trim() || 'dinner';
+}
 function finderOverlay(d) {
   S.found = d.candidates;
   const label = { 'very close': '● Very close', close: '● Close', similar: '● Similar' };
@@ -531,7 +557,9 @@ function finderOverlay(d) {
     ${d.note ? `<div class="warnbox">${esc(d.note)}</div>` : ''}
     ${cards || '<div class="empty">Nothing close enough that we could import.</div>'}
     ${skipped}
-    <div class="actions"><button class="btn" data-a="findAnother">Find another recipe</button></div>
+    <div class="section-h">Want more?</div>
+    <a class="btn primary glink" href="${esc(googleUrl(d.queries[0] || fallbackQuery()))}" target="_blank" rel="noopener">Search Google for more ↗</a>
+    ${d.queries.length > 1 ? `<p class="drafts">Other searches to try: ${d.queries.slice(1, 6).map((q) => `<a href="${esc(googleUrl(q))}" target="_blank" rel="noopener">${esc(q)}</a>`).join(' · ')}</p>` : ''}
     <button class="tbtn danger" data-a="clearFound">Clear these results</button>
     ${d.saved === false ? '<p class="drafts">Tap ✓ to save the recipe and these results will be kept with it.</p>' : ''}`);
 }
@@ -547,9 +575,9 @@ async function runFind(exclude = []) {
     const old = getSuggest(sh);
     if (old) {
       const seen = new Set(d.candidates.map((c) => c.url));
-      d.candidates = [...d.candidates, ...old.candidates.filter((c) => !seen.has(c.url))].slice(0, 8);
-      d.queries = [...d.queries, ...old.queries.filter((q) => !d.queries.includes(q))].slice(0, 10);
-      d.skipped = [...d.skipped, ...(old.skipped || [])].slice(0, 8);
+      d.candidates = [...d.candidates, ...old.candidates.filter((c) => !seen.has(c.url))];
+      d.queries = [...d.queries, ...old.queries.filter((q) => !d.queries.includes(q))];
+      d.skipped = [...d.skipped, ...(old.skipped || [])];
     }
   }
   sh.dataset.suggest = JSON.stringify({ queries: d.queries, candidates: d.candidates, skipped: d.skipped, note: d.note, found_at: d.found_at });
@@ -646,6 +674,7 @@ function editTodo(id) {
 
 // ---------- wine ----------
 const ICON = {
+  search: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>',
   plus: '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
   check: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>',
   trash: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a1 1 0 001 1h8a1 1 0 001-1l1-12M9 7V4h6v3"/></svg>',
@@ -900,6 +929,7 @@ const A = {
   tab: (el) => showTab(el.dataset.tab),
   closeBackdrop: (el, e) => { if (e.target === el) closeSheet(); },
   addRecipe: () => recipeAddSheet(),
+  recTag: (el) => { const t = el.dataset.t; S.recTags = S.recTags.includes(t) ? S.recTags.filter((x) => x !== t) : [...S.recTags, t]; renderRecipes(); },
   recipePick: () => $('#r_files').click(),
   recipeDropPhoto: (el) => run(async () => {
     const sh = document.querySelector('#sheetRoot .sheet');
@@ -947,7 +977,7 @@ const A = {
     const lines = (id) => $(id).value.split('\n').map((x) => x.trim()).filter(Boolean);
     const title = $('#r_title').value.trim();
     if (!title) { toast('Give the recipe a name first'); return; }
-    const body = { title, source_url: $('#r_src').value.trim() || null, source_name: sh.dataset.source || null, ingredients: lines('#r_ing'), steps: lines('#r_steps'), notes: $('#r_notes').value, photos: sheetPhotos(sh) };
+    const body = { title, source_url: $('#r_src').value.trim() || null, source_name: sh.dataset.source || null, ingredients: lines('#r_ing'), steps: lines('#r_steps'), notes: $('#r_notes').value, photos: sheetPhotos(sh), tags: $('#r_tags').value };
     if (el.dataset.id) await api(`/recipes/${el.dataset.id}`, { method: 'PATCH', body });
     else await api('/recipes', { method: 'POST', body: { ...body, suggestions: getSuggest(sh) } });
     setSheetOrphans(sh, []); // now attached to the recipe
@@ -988,13 +1018,6 @@ const A = {
     const saved = getSuggest(sh);
     if (saved && ((saved.candidates || []).length || (saved.skipped || []).length)) { finderOverlay({ ...saved, saved: !!sh.dataset.recipeId }); return; } // show what we already found, no new search
     await runFind([]);
-  }),
-  findAnother: () => run(async () => {
-    const sh = document.querySelector('#sheetRoot .sheet');
-    const saved = getSuggest(sh);
-    const exclude = [...(saved?.candidates || []).map((c) => c.url), ...(saved?.skipped || []).map((c) => c.url)];
-    closeOverlay();
-    await runFind(exclude);
   }),
   clearFound: () => run(async () => {
     if (!confirm('Clear the saved similar-recipe results?')) return;

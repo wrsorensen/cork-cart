@@ -376,3 +376,8 @@ nav#tabs button { font-size: 12px; }
 .fcard .actions .btn { flex: 0 0 auto; }
 
 .drafts a, .warnbox a { color: var(--accent-ink); }
+
+/* recipe search */
+.sicon { flex: none; width: 36px; display: grid; place-items: center; color: var(--muted); }
+a.btn { display: flex; align-items: center; justify-content: center; text-decoration: none; }
+a.glink { width: 100%; margin: 6px 0 4px; }

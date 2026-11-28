@@ -1,7 +1,7 @@
 // Cork & Cart - Cloudflare Worker API (v0.1.0)
 // Static frontend is served from /public by the assets binding; this Worker only handles /api/*.
 
-const VERSION = '0.1.18';
+const VERSION = '0.1.19';
 const MAX_USERS = 2;
 const enc = new TextEncoder();
 
@@ -709,6 +709,23 @@ const jparse = (s) => {
   }
 };
 
+
+// ---------- recipe tags (search words) ----------
+const TAG_SYSTEM = `You label recipes with short tags for searching a household recipe collection.
+Reply with ONLY one JSON object, no prose, no code fences: {"tags":[string]}
+Rules: 3 to 6 tags, each 1 or 2 lowercase words. Cover the main ingredient(s) (for example steak, shrimp, chicken, pasta, rice), the cuisine if clear (for example italian, mexican, tex-mex), the meal type (for example dinner, breakfast, dessert, soup, snack, side) and a method if it matters (for example one-pan, grill, slow cooker). Use plain common words.`;
+const cleanTags = (v) => [...new Set((Array.isArray(v) ? v : typeof v === 'string' ? v.split(',') : []).map((x) => String(x || '').toLowerCase().replace(/[^a-z0-9 -]+/g, ' ').replace(/\s+/g, ' ').trim()).filter((x) => x && x.length <= 24))].slice(0, 10);
+async function makeTags(env, title, ingredients, notes) {
+  if (!env.ANTHROPIC_API_KEY) return [];
+  try {
+    const j = await askJsonImages(env, [], TAG_SYSTEM, `Recipe: ${title}\nIngredients:\n${ingredients.slice(0, 25).join('\n')}\nNotes: ${notes || ''}`.slice(0, 3000), 400);
+    return cleanTags(j.tags);
+  } catch (e) {
+    console.error('tagging failed', e.message);
+    return [];
+  }
+}
+
 route('POST', '/api/recipes/photo', async ({ env, request }) => {
   const mediaType = (request.headers.get('content-type') || '').split(';')[0];
   const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[mediaType];
@@ -774,24 +791,45 @@ route('POST', '/api/recipes/read', async ({ env, body }) => {
 });
 
 route('GET', '/api/recipes', async ({ env }) => ({
-  recipes: (await env.DB.prepare('SELECT id, title, source_url, source_name, ingredients, photos, added_by, updated_at FROM recipes ORDER BY updated_at DESC').all()).results.map((r) => ({
-    id: r.id, title: r.title, source_url: r.source_url, source_name: r.source_name, added_by: r.added_by, updated_at: r.updated_at,
-    cover: jparse(r.photos)[0] || null, ing_count: jparse(r.ingredients).length,
-  })),
+  recipes: (await env.DB.prepare('SELECT id, title, source_url, source_name, ingredients, notes, tags, photos, added_by, updated_at FROM recipes ORDER BY updated_at DESC').all()).results.map((r) => {
+    const ing = jparse(r.ingredients);
+    const tags = jparse(r.tags);
+    return {
+      id: r.id, title: r.title, source_url: r.source_url, source_name: r.source_name, added_by: r.added_by, updated_at: r.updated_at,
+      cover: jparse(r.photos)[0] || null, ing_count: ing.length, tags,
+      text: `${r.title} ${tags.join(' ')} ${ing.join(' ')} ${r.notes || ''} ${r.source_name || ''}`.toLowerCase().slice(0, 4000), // for the broad search
+    };
+  }),
 }));
+route('POST', '/api/recipes/tag-missing', async ({ env }) => {
+  // old recipes saved before tags existed: tag a few at a time
+  const rows = (await env.DB.prepare("SELECT id, title, ingredients, notes FROM recipes WHERE tags='[]' ORDER BY updated_at DESC LIMIT 5").all()).results;
+  let done = 0;
+  for (const r of rows) {
+    const tags = await makeTags(env, r.title, jparse(r.ingredients), r.notes);
+    if (tags.length) {
+      await env.DB.prepare('UPDATE recipes SET tags=? WHERE id=?').bind(JSON.stringify(tags), r.id).run(); // keeps the recipe's place in the list
+      done++;
+    }
+  }
+  return { tagged: done, remaining: Math.max(0, rows.length - done) };
+});
 route('GET', '/api/recipes/:id', async ({ env, params }) => {
   const r = await env.DB.prepare('SELECT * FROM recipes WHERE id=?').bind(params.id).first();
   if (!r) throw new HttpError(404, 'Not found');
-  return { recipe: { ...r, ingredients: jparse(r.ingredients), steps: jparse(r.steps), photos: jparse(r.photos), suggestions: jobj(r.suggestions) } };
+  return { recipe: { ...r, ingredients: jparse(r.ingredients), steps: jparse(r.steps), photos: jparse(r.photos), tags: jparse(r.tags), suggestions: jobj(r.suggestions) } };
 });
 route('POST', '/api/recipes', async ({ env, user, body }) => {
   const title = str(body.title, 120);
   if (!title) throw new HttpError(400, 'Give the recipe a name.');
   const t = now();
+  const ingList = strList(body.ingredients, 80, 200);
+  let tags = cleanTags(body.tags);
+  if (!tags.length) tags = await makeTags(env, title, ingList, str(body.notes, 600));
   const r = await env.DB.prepare(
-    'INSERT INTO recipes (title, source_url, source_name, description, ingredients, steps, notes, photos, suggestions, added_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)'
+    'INSERT INTO recipes (title, source_url, source_name, description, ingredients, steps, notes, photos, suggestions, added_by, created_at, updated_at, tags) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)'
   )
-    .bind(title, normalizeUrl(body.source_url), str(body.source_name, 60), str(body.description, 300), JSON.stringify(strList(body.ingredients, 80, 200)), JSON.stringify(strList(body.steps, 60, 1000)), str(body.notes, 1000), JSON.stringify(photoList(body.photos)), (() => { const s = cleanSuggestions(body.suggestions); return s ? JSON.stringify(s) : null; })(), user.id, t, t)
+    .bind(title, normalizeUrl(body.source_url), str(body.source_name, 60), str(body.description, 300), JSON.stringify(strList(body.ingredients, 80, 200)), JSON.stringify(strList(body.steps, 60, 1000)), str(body.notes, 1000), JSON.stringify(photoList(body.photos)), (() => { const s = cleanSuggestions(body.suggestions); return s ? JSON.stringify(s) : null; })(), user.id, t, t, JSON.stringify(tags))
     .run();
   return { id: r.meta.last_row_id };
 });
@@ -806,6 +844,15 @@ route('PATCH', '/api/recipes/:id', async ({ env, params, body }) => {
   if ('source_url' in body) f.source_url = normalizeUrl(body.source_url);
   if ('description' in body) f.description = str(body.description, 300);
   if ('notes' in body) f.notes = str(body.notes, 1000);
+  if ('tags' in body) {
+    let tags = cleanTags(body.tags);
+    if (!tags.length) { // empty means "suggest some"
+      const row = await env.DB.prepare('SELECT title, ingredients, notes FROM recipes WHERE id=?').bind(params.id).first();
+      const ing = 'ingredients' in body ? strList(body.ingredients, 80, 200) : jparse(row.ingredients);
+      tags = await makeTags(env, f.title || row.title, ing, 'notes' in body ? str(body.notes, 600) : row.notes);
+    }
+    f.tags = JSON.stringify(tags);
+  }
   if ('suggestions' in body) {
     const s = cleanSuggestions(body.suggestions);
     f.suggestions = s ? JSON.stringify(s) : null; // null clears the saved results
@@ -989,10 +1036,10 @@ function cleanSuggestions(x) {
       matches: strList(c?.matches, 5, 120), differences: strList(c?.differences, 5, 120), ingredient_count: intOrNull(c?.ingredient_count) || 0, step_count: intOrNull(c?.step_count) || 0, preview: strList(c?.preview, 5, 120),
     }))
     .filter((c) => c.url && !seen.has(c.url) && seen.add(c.url))
-    .slice(0, 8);
-  const skipped = (Array.isArray(x.skipped) ? x.skipped : []).map((c) => ({ url: normalizeUrl(c?.url), title: str(c?.title, 120) })).filter((c) => c.url && !seen.has(c.url) && seen.add(c.url)).slice(0, 8);
+    .slice(0, 100);
+  const skipped = (Array.isArray(x.skipped) ? x.skipped : []).map((c) => ({ url: normalizeUrl(c?.url), title: str(c?.title, 120) })).filter((c) => c.url && !seen.has(c.url) && seen.add(c.url)).slice(0, 100);
   if (!candidates.length && !skipped.length) return null;
-  return { queries: strList(x.queries, 10, 160), candidates, skipped, note: str(x.note, 300), found_at: num(x.found_at) || now() };
+  return { queries: strList(x.queries, 40, 160), candidates, skipped, note: str(x.note, 300), found_at: num(x.found_at) || now() };
 }
 const mergeSuggestions = (fresh, old) => cleanSuggestions({
   queries: [...(fresh.queries || []), ...(old?.queries || [])].filter((q, i, a) => a.indexOf(q) === i),
