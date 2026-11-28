@@ -304,9 +304,8 @@ input:focus, select:focus, textarea:focus { outline: none; border-bottom-color: 
 .sico { width: 30px; color: inherit; }
 .iopt { height: 48px; }
 
-/* add-from-photo review rows */
-.scanrow { min-height: 52px; }
-.scanrow input[type=checkbox] { flex: none; width: 24px; height: 24px; margin: 0 14px 0 10px; accent-color: var(--accent); }
-.scanrow .sn { flex: 1; min-width: 0; width: auto; font-weight: 600; padding: 8px 2px; }
-.scanrow .sq { flex: none; width: 64px; font-size: 14px; color: var(--muted); text-align: right; }
-.swho.wide { width: auto; padding: 0 6px; }
+
+/* product photo on a shopping item */
+.srow .ibtn.pic { width: 44px; height: 44px; color: var(--accent); }
+.srow .ibtn.pic svg { width: 20px; height: 20px; }
+.photo.big { max-height: 75dvh; }

@@ -223,7 +223,7 @@ function showShop() {
   ensureCur('shop');
   view.innerHTML = `${chips('shop')}
     <form id="addForm" class="addbar" data-a="addShop"><input id="addName" type="text" placeholder="Add item…" autocomplete="off" enterkeyhint="done">
-      <button type="button" class="ibtn cam" data-a="shopCam" aria-label="Add from a photo: list, product or fridge">${ICON.camera}</button>
+      <button type="button" class="ibtn cam" data-a="shopCam" aria-label="Add an item from a product photo">${ICON.camera}</button>
       <button type="button" class="ibtn" data-a="shopPick" aria-label="Add from a photo in your gallery">${ICON.image}</button>
       <button class="ibtn ok" aria-label="Add">${ICON.plus}</button></form>
     <input id="shopCam" type="file" accept="image/*" capture="environment" hidden>
@@ -250,14 +250,14 @@ function renderShop() {
       <button class="check" data-a="toggleShop" data-id="${i.id}" aria-label="Toggle ${esc(i.name)}"></button>
       <span class="sico ${shopIconKey(i) ? '' : 'none'}">${iconSvg(shopIconKey(i) || 'cart')}</span>
       <div class="sname" data-a="editShop" data-id="${i.id}">${esc(i.name)}${i.qty ? ` <span class="badge">${esc(i.qty)}</span>` : ''}${i.staple ? ' <span class="star">★</span>' : ''}</div>
+      ${i.photo_key ? `<button class="ibtn pic" data-a="viewPhoto" data-k="${esc(i.photo_key)}" aria-label="Show photo of ${esc(i.name)}">${ICON.image}</button>` : ''}
       <span class="swho" title="${i.checked && i.checked_by ? 'got it' : 'added'} by ${esc(userName(i.checked && i.checked_by ? i.checked_by : i.added_by))}">${esc(initial(i.checked && i.checked_by ? i.checked_by : i.added_by))}</span></div>`;
   el.innerHTML = (open.length ? open.map(row).join('') : '<div class="empty">Nothing on the list 🎉</div>') +
     (done.length ? `<div class="section-h">In the cart (${done.length})</div>${done.map(row).join('')}` : '');
   $('#itemsFoot').innerHTML = done.length ? `<button class="tbtn" data-a="clearChecked">Clear checked items</button>` : '';
 }
 
-// ---------- shopping: add from a photo ----------
-const SCAN_KIND = { list: 'Looks like a shopping list', product: 'Looks like products', fridge: 'Fridge / pantry: these look low or empty', unknown: "Couldn't tell what this is" };
+// ---------- shopping: add an item from a product photo ----------
 async function onShopPhoto(e) {
   const file = e.target.files[0];
   e.target.value = '';
@@ -266,10 +266,10 @@ async function onShopPhoto(e) {
   try {
     loaded = await loadImage(file);
     busy('Reading photo…');
-    const blob = await renderBlob(loaded.img, null, 1800);
+    const blob = await renderBlob(loaded.img, null, 1400);
     const d = await api('/shop/scan', { method: 'POST', raw: blob, type: 'image/jpeg' });
     busy('');
-    scanSheet(d);
+    photoItemSheet(d);
   } catch (err) {
     busy('');
     toast(err.message);
@@ -277,20 +277,18 @@ async function onShopPhoto(e) {
     if (loaded) URL.revokeObjectURL(loaded.url);
   }
 }
-function scanSheet(d) {
-  const have = new Set(S.items.map((i) => i.name.trim().toLowerCase()));
+function photoItemSheet(d) {
   const list = S.lists.shop.find((l) => l.id === S.cur.shop);
-  const rows = d.items.map((i) => {
-    const dupe = have.has(i.name.trim().toLowerCase());
-    return `<div class="srow scanrow"><input type="checkbox" ${dupe ? '' : 'checked'} aria-label="Add ${esc(i.name)}">
-      <input type="text" class="sn" value="${esc(i.name)}" maxlength="60"><input type="text" class="sq" value="${esc(i.qty || '')}" maxlength="30" placeholder="qty">
-      ${dupe ? '<span class="swho wide">on list</span>' : ''}</div>`;
-  }).join('');
-  openSheet(`<div class="sheetbar"><button class="ibtn" data-a="closeSheet" aria-label="Close">${ICON.close}</button></div>
-    <h2>${SCAN_KIND[d.kind] || SCAN_KIND.unknown}</h2>
-    ${d.note ? `<p class="drafts">${esc(d.note)}</p>` : ''}
-    ${rows || '<div class="empty">Nothing to add from this photo.</div>'}
-    ${rows ? `<div class="actions"><button class="btn primary" data-a="addScanned">Add checked to ${esc(list ? list.name : 'list')}</button></div>` : ''}`);
+  const onList = d.name && S.items.some((i) => i.name.trim().toLowerCase() === d.name.trim().toLowerCase());
+  const sh = openSheet(`<div class="sheetbar"><button class="ibtn" data-a="closeSheet" aria-label="Close">${ICON.close}</button></div>
+    <img class="photo" src="/api/photo/${esc(d.photo_key)}" alt="Product photo">
+    ${d.warning ? `<div class="warnbox">${esc(d.warning)}</div>` : ''}
+    ${onList ? '<p class="drafts">Already on your list. Add it again if you want a second one.</p>' : ''}
+    <label class="f">Item</label><input id="p_name" type="text" value="${esc(d.name || '')}" maxlength="120" placeholder="What is it?" autocomplete="off">
+    <label class="f">Quantity / note</label><input id="p_qty" type="text" maxlength="30" placeholder="optional, e.g. 2">
+    <div class="actions"><button class="btn primary" data-a="addPhotoItem">Add to ${esc(list ? list.name : 'list')}</button></div>`);
+  sh.dataset.photo = d.photo_key;
+  if (!d.name) $('#p_name').focus();
 }
 
 function editShop(id) {
@@ -653,13 +651,14 @@ const A = {
   },
   shopCam: () => $('#shopCam').click(),
   shopPick: () => $('#shopPick').click(),
-  addScanned: () => run(async () => {
-    const items = [...document.querySelectorAll('.scanrow')].filter((r) => r.querySelector('input[type=checkbox]').checked)
-      .map((r) => ({ name: r.querySelector('.sn').value, qty: r.querySelector('.sq').value })).filter((i) => i.name.trim());
-    if (!items.length) { toast('Tick at least one item'); return; }
-    await api('/shop/bulk', { method: 'POST', body: { list_id: S.cur.shop, items } });
-    closeSheet(); toast(`Added ${items.length}`); await refreshShop();
+  addPhotoItem: () => run(async () => {
+    const name = $('#p_name').value.trim();
+    if (!name) { toast('Give it a name first'); return; }
+    await api('/shop', { method: 'POST', body: { list_id: S.cur.shop, name, qty: $('#p_qty').value, photo_key: document.querySelector('.sheet').dataset.photo } });
+    closeSheet(); toast('Added'); await refreshShop();
   }),
+  viewPhoto: (el) => openSheet(`<div class="sheetbar"><button class="ibtn" data-a="closeSheet" aria-label="Close">${ICON.close}</button></div>
+    <img class="photo big" src="/api/photo/${esc(el.dataset.k)}" alt="Product photo">`),
   editShop: (el) => editShop(Number(el.dataset.id)),
   pickIcon: (el) => {
     document.querySelector('.sheet').dataset.icon = el.dataset.k;

@@ -1,7 +1,7 @@
 // Cork & Cart - Cloudflare Worker API (v0.1.0)
 // Static frontend is served from /public by the assets binding; this Worker only handles /api/*.
 
-const VERSION = '0.1.9';
+const VERSION = '0.1.10';
 const MAX_USERS = 2;
 const enc = new TextEncoder();
 
@@ -214,23 +214,21 @@ async function readLabel(env, bytes, mediaType) {
   return cleanDraft(parsed);
 }
 
-const SHOP_SYSTEM = `You help fill a household shopping list from one photo.
+const SHOP_SYSTEM = `You help add ONE item to a household shopping list from a photo of a product, box, bottle or package.
 Reply with ONLY one JSON object, no prose, no code fences:
-{"kind":"list|product|fridge|unknown","items":[{"name":string,"qty":string|null}],"note":string|null}
+{"kind":"product|unknown","name":string|null,"note":string|null}
 Rules:
-- kind "list": a handwritten or printed shopping list. Return every item written, in the order written. Put quantities (like "2" or "1 lb") in qty. Fix obvious spelling only. Do not add items.
-- kind "product": one or more products, boxes or packages. Return each as a short, generic shopping-list name (for example "Cheerios" or "Greek yogurt"). Use a brand only if it is prominent.
-- kind "fridge": a fridge, freezer, pantry or shelf. Return ONLY items that look empty, nearly empty, or running low. Never guess at things you cannot see. If nothing looks low, return an empty items array and say so in note.
-- If you cannot tell what the photo shows, use kind "unknown", an empty items array, and a short note.
-- name: sentence case, at most 40 characters. At most 40 items.`;
+- name: a SHORT generic shopping-list name, 1 to 4 words, in Title Case (for example "Pineapple Juice", "Greek Yogurt", "Paper Towels"). No brand, size, flavor description or marketing text. Keep a brand only when it is the product itself (for example "Cheerios").
+- If several products are visible, name only the most prominent one.
+- If you cannot tell what the product is, use kind "unknown", name null, and a short note.`;
 
 function cleanShopScan(d) {
-  const kind = ['list', 'product', 'fridge', 'unknown'].includes(d.kind) ? d.kind : 'unknown';
-  const items = (Array.isArray(d.items) ? d.items : [])
-    .map((i) => ({ name: str(i?.name, 60), qty: str(i?.qty, 30) }))
-    .filter((i) => i.name)
-    .slice(0, 40);
-  return { kind, items, note: str(d.note, 200) };
+  const name = str(d.name, 60);
+  return { kind: name && d.kind === 'product' ? 'product' : 'unknown', name, note: str(d.note, 200) };
+}
+
+async function deletePhotos(env, keys) {
+  for (const k of keys) if (typeof k === 'string' && /^[a-f0-9-]{36}\.(jpg|png|webp)$/.test(k)) await env.PHOTOS.delete('labels/' + k);
 }
 
 // ---------- wine helpers ----------
@@ -410,10 +408,12 @@ route('DELETE', '/api/lists/:id', async ({ env, params }) => {
   const n = (await env.DB.prepare('SELECT COUNT(*) c FROM lists WHERE kind=?').bind(l.kind).first()).c;
   if (n <= 1) throw new HttpError(400, 'Keep at least one list.');
   const table = l.kind === 'shop' ? 'shop_items' : 'todos';
+  const gone = l.kind === 'shop' ? (await env.DB.prepare('SELECT photo_key FROM shop_items WHERE list_id=? AND photo_key IS NOT NULL').bind(l.id).all()).results : [];
   await env.DB.batch([
     env.DB.prepare(`DELETE FROM ${table} WHERE list_id=?`).bind(l.id),
     env.DB.prepare('DELETE FROM lists WHERE id=?').bind(l.id),
   ]);
+  await deletePhotos(env, gone.map((r) => r.photo_key));
   return { ok: true };
 });
 
@@ -427,10 +427,12 @@ route('POST', '/api/shop', async ({ env, user, body }) => {
   const name = str(body.name, 120);
   if (!name || !intOrNull(body.list_id)) throw new HttpError(400, 'Name required');
   const t = now();
+  const photo = str(body.photo_key, 60);
+  if (photo && !/^[a-f0-9-]{36}\.(jpg|png|webp)$/.test(photo)) throw new HttpError(400, 'Bad photo');
   const r = await env.DB.prepare(
-    'INSERT INTO shop_items (list_id, name, qty, staple, added_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?)'
+    'INSERT INTO shop_items (list_id, name, qty, staple, photo_key, added_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)'
   )
-    .bind(intOrNull(body.list_id), name, str(body.qty, 30), bool01(body.staple), user.id, t, t)
+    .bind(intOrNull(body.list_id), name, str(body.qty, 30), bool01(body.staple), photo, user.id, t, t)
     .run();
   return { id: r.meta.last_row_id };
 });
@@ -452,42 +454,43 @@ route('PATCH', '/api/shop/:id', async ({ env, user, params, body }) => {
   return { ok: true };
 });
 route('DELETE', '/api/shop/:id', async ({ env, params }) => {
+  const row = await env.DB.prepare('SELECT photo_key FROM shop_items WHERE id=?').bind(params.id).first();
   await env.DB.prepare('DELETE FROM shop_items WHERE id=?').bind(params.id).run();
+  if (row?.photo_key) await deletePhotos(env, [row.photo_key]);
   return { ok: true };
 });
 route('POST', '/api/lists/:id/clear-checked', async ({ env, params }) => {
+  const gone = (await env.DB.prepare('SELECT photo_key FROM shop_items WHERE list_id=? AND checked=1 AND staple=0 AND photo_key IS NOT NULL').bind(params.id).all()).results;
   await env.DB.batch([
     env.DB.prepare('DELETE FROM shop_items WHERE list_id=? AND checked=1 AND staple=0').bind(params.id),
     env.DB.prepare('UPDATE shop_items SET checked=0, checked_by=NULL, updated_at=? WHERE list_id=? AND checked=1 AND staple=1').bind(now(), params.id),
   ]);
+  await deletePhotos(env, gone.map((r) => r.photo_key));
   return { ok: true };
 });
 
 route('POST', '/api/shop/scan', async ({ env, request }) => {
-  if (!env.ANTHROPIC_API_KEY) throw new HttpError(503, 'Photo reading is not set up yet (no Anthropic key on the server).');
   const mediaType = (request.headers.get('content-type') || '').split(';')[0];
-  if (!['image/jpeg', 'image/png', 'image/webp'].includes(mediaType)) throw new HttpError(400, 'Send a JPEG, PNG or WebP image.');
+  const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[mediaType];
+  if (!ext) throw new HttpError(400, 'Send a JPEG, PNG or WebP image.');
   const bytes = new Uint8Array(await request.arrayBuffer());
   if (!bytes.length) throw new HttpError(400, 'Empty image.');
   if (bytes.length > 6 * 1024 * 1024) throw new HttpError(413, 'Image too large.');
-  try {
-    return cleanShopScan(await askJson(env, bytes, mediaType, SHOP_SYSTEM, 'What should go on the shopping list from this photo?'));
-  } catch (e) {
-    console.error('shop scan failed', e.message);
-    throw new HttpError(502, `Couldn't read the photo (${e.message}).`);
+  const photo_key = `${crypto.randomUUID()}.${ext}`;
+  await env.PHOTOS.put('labels/' + photo_key, bytes, { httpMetadata: { contentType: mediaType } });
+  let out = { kind: 'unknown', name: null, note: null };
+  let warning = null;
+  if (!env.ANTHROPIC_API_KEY) {
+    warning = 'Photo reading is not set up yet (no Anthropic key on the server). Type the name.';
+  } else {
+    try {
+      out = cleanShopScan(await askJson(env, bytes, mediaType, SHOP_SYSTEM, 'What is this product? Give the short shopping-list name.'));
+    } catch (e) {
+      console.error('shop scan failed', e.message);
+      warning = `Couldn't read the photo (${e.message}). Type the name.`;
+    }
   }
-});
-route('POST', '/api/shop/bulk', async ({ env, user, body }) => {
-  const listId = intOrNull(body.list_id);
-  const items = (Array.isArray(body.items) ? body.items : []).map((i) => ({ name: str(i?.name, 120), qty: str(i?.qty, 30) })).filter((i) => i.name).slice(0, 60);
-  if (!listId || !items.length) throw new HttpError(400, 'Nothing to add');
-  const t = now();
-  await env.DB.batch(
-    items.map((i) =>
-      env.DB.prepare('INSERT INTO shop_items (list_id, name, qty, staple, added_by, created_at, updated_at) VALUES (?,?,?,0,?,?,?)').bind(listId, i.name, i.qty, user.id, t, t)
-    )
-  );
-  return { added: items.length };
+  return { ...out, photo_key, warning };
 });
 
 // --- to-dos ---

@@ -1,10 +1,10 @@
 # Cork & Cart backlog (not in the current build)
 
-Current version: v0.1.9. Items are in rough priority order; Will decides what is built next.
+Current version: v0.1.10. Items are in rough priority order; Will decides what is built next.
 
 ## Decided direction, waiting its turn
 1. ~~Colour cartoon-style shopping icons~~ — DONE in v0.1.8 (Google Noto Emoji, 121 icons). Windows set has no extra emoji, so no gap-filling needed. Closest-match stand-ins: toothpaste (toothbrush), spray cleaner (sponge), tissue/paper towel (roll), chips (popcorn), jar (honey pot).
-2. ~~Shopping scan-to-add~~ — DONE in v0.1.9 (one photo: list / product / fridge -> tick items to add; fridge = only items that look low or empty).
+2. ~~Shopping add-from-photo~~ — DONE in v0.1.10: one product per photo, short name, photo kept on the item (photo icon on the row). Handwritten-list reading was REMOVED on purpose (the app replaces handwritten lists).
 3. **Calendar** (at the bottom of the list on purpose).
    - Shared calendar inside the app that both people can add to.
    - Google link is one-way only: a separate Google calendar just for "us" (e.g. "Us") is read into the app. Will's personal Google calendar is NOT synced.
@@ -16,6 +16,9 @@ Current version: v0.1.9. Items are in rough priority order; Will decides what is
    - Photos stored in R2 (free tier 10 GB); shrink before saving.
 
 ## Smaller ideas
+- Full fridge/pantry photo audit (spot everything running low from one picture). Will asked for this to wait.
+- Attach/replace a photo on an existing shopping item.
+- Several products from one photo.
 - Rate an existing bottle from a scan instead of creating a second entry (partly done via the verdict screen).
 - Collapse Details on existing bottles too, for a consistent look.
 - Lighter, less pill/border-heavy look across the rest of the app (chips, buttons, rating buttons). Not yet approved.
