@@ -11,6 +11,7 @@
   --good: #6aa84f;
   --okay: #d89a1d;
   --no: #c0392b;
+  --warn-ink: #b3261e;
   --warn-bg: #fff4d6;
   --radius: 14px;
 }
@@ -24,6 +25,7 @@
     --accent: #c0486b;
     --accent-ink: #f4a6bd;
     --warn-bg: #3a2f12;
+    --warn-ink: #ff9b8f;
   }
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -346,3 +348,13 @@ nav#tabs button { font-size: 12px; }
 
 /* recipe tag: bigger, upright, high contrast */
 .rtag { font-size: 13px; font-style: normal; font-weight: 600; }
+
+/* no list */
+.nlrow { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); min-height: 48px; font-weight: 600; }
+.pickrow { border-bottom: 1px solid var(--line); }
+.pickrow .scanrow { border-bottom: 0; }
+.nowarn { margin: -4px 0 8px 48px; font-size: 14px; font-weight: 600; color: var(--warn-ink); }
+.nowarn .tbtn { min-height: 36px; padding: 0 10px 0 4px; }
+.nowarn .tbtn.swap { border-bottom: 2px solid var(--accent-ink); margin-right: 6px; }
+.nowarn .drafts { font-weight: 500; color: var(--muted); }
+.nowarn-box { background: var(--warn-bg); color: var(--warn-ink); font-weight: 600; font-size: 14px; padding: 8px 10px; border-radius: 10px; margin: 4px 0 6px; }

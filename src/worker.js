@@ -1,7 +1,7 @@
 // Cork & Cart - Cloudflare Worker API (v0.1.0)
 // Static frontend is served from /public by the assets binding; this Worker only handles /api/*.
 
-const VERSION = '0.1.14';
+const VERSION = '0.1.15';
 const MAX_USERS = 2;
 const enc = new TextEncoder();
 
@@ -842,6 +842,87 @@ route('POST', '/api/shop/remove-recipe', async ({ env, body }) => {
   if (!listId || !title) throw new HttpError(400, 'Missing recipe');
   const r = await env.DB.prepare('DELETE FROM shop_items WHERE list_id=? AND recipe_title=? AND checked=0').bind(listId, title).run();
   return { removed: r.meta.changes || 0 };
+});
+
+
+// ---------- no list (dislikes) ----------
+route('GET', '/api/dislikes', async ({ env }) => ({
+  dislikes: (await env.DB.prepare('SELECT id, user_id, item FROM dislikes ORDER BY item COLLATE NOCASE').all()).results,
+}));
+route('POST', '/api/dislikes', async ({ env, user, body }) => {
+  const item = str(body.item, 40);
+  if (!item) throw new HttpError(400, 'Type something first.');
+  const n = (await env.DB.prepare('SELECT COUNT(*) c FROM dislikes WHERE user_id=?').bind(user.id).first()).c;
+  if (n >= 100) throw new HttpError(400, 'That is a long list. Remove a few first.');
+  await env.DB.prepare('INSERT OR IGNORE INTO dislikes (user_id, item, created_at) VALUES (?,?,?)').bind(user.id, item, now()).run();
+  return { ok: true };
+});
+route('DELETE', '/api/dislikes/:id', async ({ env, user, params }) => {
+  await env.DB.prepare('DELETE FROM dislikes WHERE id=? AND user_id=?').bind(params.id, user.id).run(); // only your own
+  return { ok: true };
+});
+
+const SWAP_SYSTEM = `You suggest practical ingredient substitutes for a home cook.
+Reply with ONLY one JSON object, no prose, no code fences:
+{"swaps":[{"name":string,"note":string}]}
+Rules:
+- Give 3 substitutes for the ingredient that will not be used, best first. They must work in the same dish and be easy to find at a regular grocery store.
+- name: a short shopping-list name in Title Case (for example "Greek Yogurt").
+- note: at most 12 words on how to use it (amount or technique).
+- Never suggest the avoided item itself or a close variant of it.`;
+route('POST', '/api/swap', async ({ env, body }) => {
+  if (!env.ANTHROPIC_API_KEY) throw new HttpError(503, 'Swap suggestions are not set up yet (no Anthropic key on the server).');
+  const line = str(body.item, 200);
+  if (!line) throw new HttpError(400, 'Missing ingredient');
+  const avoid = strList(body.avoid, 5, 40);
+  const recipe = str(body.recipe_title, 120);
+  try {
+    const j = await askJsonImages(
+      env, [], SWAP_SYSTEM,
+      `Recipe: ${recipe || 'unknown'}\nIngredient to replace: ${line}\nSomeone in this household does not want: ${avoid.join(', ') || 'this ingredient'}.\nSuggest substitutes.`,
+      1024
+    );
+    const swaps = (Array.isArray(j.swaps) ? j.swaps : []).map((s) => ({ name: str(s?.name, 40), note: str(s?.note, 100) })).filter((s) => s.name).slice(0, 3);
+    return { swaps };
+  } catch (e) {
+    console.error('swap failed', e.message);
+    throw new HttpError(502, `Couldn't get suggestions (${e.message}).`);
+  }
+});
+
+
+// Is Claude web search switched on for this Anthropic account? (needed for the "find a similar recipe" idea)
+route('POST', '/api/diagnose/web-search', async ({ env }) => {
+  if (!env.ANTHROPIC_API_KEY) throw new HttpError(503, 'No Anthropic key on the server.');
+  const model = env.ANTHROPIC_SEARCH_MODEL || 'claude-sonnet-5-5';
+  const attempt = async (type) => {
+    const res = await fetch((env.ANTHROPIC_API_URL || 'https://api.anthropic.com') + '/v1/messages', {
+      method: 'POST',
+      headers: { 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+      body: JSON.stringify({
+        model,
+        max_tokens: 1500,
+        tools: [{ type, name: 'web_search', max_uses: 1 }],
+        messages: [{ role: 'user', content: 'Use web search once to look up "tomato sauce chicken skillet recipe", then reply with the single word OK.' }],
+      }),
+    });
+    return { status: res.status, j: await res.json().catch(() => ({})) };
+  };
+  let tool = 'web_search_20260209';
+  let r = await attempt(tool);
+  if (r.status === 400) {
+    tool = 'web_search_20250305'; // older tool version
+    r = await attempt(tool);
+  }
+  const blocks = Array.isArray(r.j.content) ? r.j.content : [];
+  const searched = blocks.some((b) => b.type === 'server_tool_use');
+  const bad = blocks.find((b) => b.type === 'web_search_tool_result' && b.content && !Array.isArray(b.content) && b.content.error_code);
+  let message;
+  if (r.status !== 200) message = `Anthropic said ${r.status}: ${String(r.j.error?.message || 'request failed').slice(0, 220)}`;
+  else if (bad) message = `Search was blocked (${bad.content.error_code}). Web search is probably not enabled for your account.`;
+  else if (!searched) message = 'The request worked, but Claude did not run a search. Try again.';
+  else message = 'Web search works.';
+  return { ok: r.status === 200 && searched && !bad, model, tool, message };
 });
 
 // --- to-dos ---

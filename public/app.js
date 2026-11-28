@@ -9,7 +9,7 @@ const S = {
   items: [], todos: [], wines: [],
   todoFilter: 'all',
   wineSeg: 'tried', wineFilter: 'all', wineQ: '',
-  recipes: [], recQ: '', pendingShare: null,
+  recipes: [], recQ: '', pendingShare: null, dislikes: [],
 };
 
 const $ = (s) => document.querySelector(s);
@@ -90,6 +90,7 @@ async function boot() {
   $('#tabs').hidden = false;
   $('#who').textContent = S.me.name;
   await loadLists();
+  await loadDislikes();
   S.tab = store.get('tab', 'shop');
   S.cur.shop = store.get('curShop', null);
   S.cur.todo = store.get('curTodo', null);
@@ -157,6 +158,22 @@ async function doSetup() {
 }
 
 async function loadLists() { S.lists = await api('/lists'); }
+async function loadDislikes() { S.dislikes = (await api('/dislikes').catch(() => ({ dislikes: [] }))).dislikes; }
+
+// ---------- no list: who in the household does not want this? ----------
+const nlWords = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean);
+// words match when one starts with the other and they differ by at most 3 letters (tomato / tomatoes, but not ham / hamburger)
+const nlSame = (a, b) => a.length >= 3 && b.length >= 3 && (a.startsWith(b) || b.startsWith(a)) && Math.abs(a.length - b.length) <= 3;
+function nlMatches(text, item) {
+  const t = nlWords(text), w = nlWords(item);
+  if (!w.length) return false;
+  for (let i = 0; i + w.length <= t.length; i++) if (w.every((x, j) => nlSame(t[i + j], x))) return true;
+  return false;
+}
+// -> [{ who: 'Will', item: 'sour cream' }, ...] (one entry per person + item that matched)
+function dislikedBy(text) {
+  return S.dislikes.filter((d) => nlMatches(text, d.item)).map((d) => ({ who: userName(d.user_id), item: d.item, mine: d.user_id === S.me.id }));
+}
 
 // ---------- tabs ----------
 function showTab(t) {
@@ -168,6 +185,26 @@ function showTab(t) {
 }
 async function refresh() {
   ({ shop: refreshShop, recipes: refreshRecipes, todo: refreshTodo, wine: refreshWine })[S.tab]?.();
+}
+
+
+// ---------- profile (menu / settings) ----------
+async function profileSheet() {
+  await loadDislikes();
+  const mine = S.dislikes.filter((d) => d.user_id === S.me.id);
+  const others = S.users.filter((u) => u.id !== S.me.id).map((u) => ({ name: u.name, items: S.dislikes.filter((d) => d.user_id === u.id).map((d) => d.item) }));
+  openSheet(`<div class="sheetbar"><button class="ibtn" data-a="closeSheet" aria-label="Close">${ICON.close}</button></div>
+    <h2>${esc(S.me.name)}</h2>
+    <p class="drafts">Cork &amp; Cart v${esc(S.version)}${S.scanConfigured ? '' : ' · photo reading not configured'}</p>
+    <div class="section-h">My no list</div>
+    <p class="drafts">Things you don't want in meals. Recipes will warn you, and you can ask for a swap.</p>
+    <form class="addbar" data-a="addNo"><input id="nl_new" type="text" placeholder="e.g. sour cream" maxlength="40" autocomplete="off"><button class="ibtn ok" aria-label="Add to my no list">${ICON.plus}</button></form>
+    <div id="nl_list">${mine.length ? mine.map((d) => `<div class="nlrow"><span>${esc(d.item)}</span><button class="ibtn" data-a="delNo" data-id="${d.id}" aria-label="Remove ${esc(d.item)}">${ICON.close}</button></div>`).join('') : '<p class="drafts">Nothing yet.</p>'}</div>
+    ${others.map((o) => `<div class="section-h">${esc(o.name)}'s no list</div><p class="drafts">${o.items.length ? esc(o.items.join(', ')) : 'Nothing yet.'}</p>`).join('')}
+    <div class="section-h">Tools</div>
+    <button class="tbtn" data-a="checkSearch">Check web search</button><div id="ws_result" class="drafts"></div>
+    <p class="drafts" style="margin-top:18px">Icons: Google Noto Emoji. Borrowed product pictures: Open Food Facts (CC BY-SA).</p>
+    <div class="actions"><button class="btn danger" data-a="logout">Sign out</button></div>`);
 }
 
 // ---------- list chips (shared by shop + todo) ----------
@@ -426,7 +463,7 @@ function recipeEditor(r, { isNew = false, warning = null, orphans = [] } = {}) {
     <label class="f">Link</label><input id="r_src" type="text" inputmode="url" value="${esc(r.source_url || '')}" placeholder="optional" autocomplete="off">
     <a class="tbtn" id="r_open" href="${esc(r.source_url || '#')}" target="_blank" rel="noopener" ${r.source_url ? '' : 'hidden'}>Open original ↗</a>
     <button class="btn primary block" data-a="recipeShop" style="margin-top:10px">Add ingredients to shopping list</button>
-    <label class="f">Ingredients (one per line)</label><textarea id="r_ing" rows="8">${esc((r.ingredients || []).join('\n'))}</textarea>
+    <label class="f">Ingredients (one per line)</label><div id="r_nowarn"></div><textarea id="r_ing" rows="8">${esc((r.ingredients || []).join('\n'))}</textarea>
     <label class="f">Steps (one per line)</label><textarea id="r_steps" rows="8">${esc((r.steps || []).join('\n'))}</textarea>
     <label class="f">Notes</label><textarea id="r_notes" maxlength="1000" placeholder="e.g. use less salt next time">${esc(r.notes || '')}</textarea>
     <div class="section-h">Screenshots</div>
@@ -439,6 +476,16 @@ function recipeEditor(r, { isNew = false, warning = null, orphans = [] } = {}) {
   $('#r_files').addEventListener('change', async (e) => { await onRecipeFiles(e); drawCover(sh); });
   drawCover(sh);
   renderThumbs(sh);
+  refreshNoWarn(sh);
+  sh.querySelector('#r_ing').addEventListener('input', () => refreshNoWarn(sh));
+}
+// heads-up if any ingredient is on someone's no list
+function refreshNoWarn(sh) {
+  const box = sh.querySelector('#r_nowarn');
+  if (!box) return;
+  const hits = new Map();
+  for (const line of sh.querySelector('#r_ing').value.split('\n')) for (const d of dislikedBy(line)) hits.set(`${d.who}|${d.item.toLowerCase()}`, d);
+  box.innerHTML = hits.size ? `<div class="nowarn-box">⚠ ${[...hits.values()].map((d) => `${esc(d.item)} (${esc(d.who)})`).join(', ')} ${hits.size === 1 ? 'is' : 'are'} on a no list.</div>` : '';
 }
 function drawCover(sh) {
   const first = sheetPhotos(sh)[0];
@@ -467,9 +514,13 @@ async function ingredientPicker(title, lines) {
   const have = new Set((await api(`/shop/${list.id}`).catch(() => ({ items: [] }))).items.map((i) => i.name.trim().toLowerCase()));
   const rows = lines.map(parseIngredient).map((i) => {
     const dupe = have.has(i.name.toLowerCase());
-    return `<div class="srow scanrow" data-line="${esc(i.line)}"><input type="checkbox" ${dupe ? '' : 'checked'} aria-label="Add ${esc(i.name)}">
+    const no = dislikedBy(i.line);
+    const whoList = [...new Set(no.map((n) => (n.mine ? 'You' : n.who)))];
+    const noText = no.length ? `${whoList.join(' and ')} ${whoList.length === 1 && whoList[0] !== 'You' ? "doesn't" : "don't"} like this` : '';
+    return `<div class="pickrow" data-avoid="${esc(no.map((n) => n.item).join('|'))}"><div class="srow scanrow" data-line="${esc(i.line)}"><input type="checkbox" ${dupe || no.length ? '' : 'checked'} aria-label="Add ${esc(i.name)}">
       <input type="text" class="sn" value="${esc(i.name)}" maxlength="100"><input type="text" class="sq" value="${esc(i.qty)}" maxlength="30" placeholder="qty">
-      ${dupe ? '<span class="swho wide">on list</span>' : ''}</div>`;
+      ${dupe ? '<span class="swho wide">on list</span>' : ''}</div>
+      ${no.length ? `<div class="nowarn">⚠ ${esc(noText)} (${esc([...new Set(no.map((n) => n.item))].join(', '))}). <button class="tbtn" data-a="swapIngredient">Suggest a swap</button></div>` : ''}</div>`;
   }).join('');
   const sh = openOverlay(`<div class="sheetbar"><button class="ibtn" data-a="closeOverlay" aria-label="Close">${ICON.close}</button></div>
     <h2>Add to ${esc(list.name)}</h2><p class="drafts">Untick what you already have. Names and amounts are editable.</p>
@@ -846,6 +897,26 @@ const A = {
     if (!lines.length) { toast('Add some ingredients first'); return; }
     run(() => ingredientPicker($('#r_title').value.trim() || 'recipe', lines));
   },
+  swapIngredient: (el) => run(async () => {
+    const pick = el.closest('.pickrow');
+    const box = pick.querySelector('.nowarn');
+    const row = pick.querySelector('.scanrow');
+    const title = document.querySelector('#overlay .sheet').dataset.title;
+    box.innerHTML = 'Looking for swaps…';
+    try {
+      const { swaps } = await api('/swap', { method: 'POST', body: { item: row.dataset.line, avoid: pick.dataset.avoid.split('|').filter(Boolean), recipe_title: title } });
+      box.innerHTML = swaps.length ? 'Swap for: ' + swaps.map((x) => `<button class="tbtn swap" data-a="useSwap" data-name="${esc(x.name)}" title="${esc(x.note || '')}">${esc(x.name)}</button>`).join('') + (swaps.some((x) => x.note) ? `<div class="drafts">${swaps.map((x) => esc(x.name + ': ' + (x.note || ''))).join(' · ')}</div>` : '') : 'No suggestions came back.';
+    } catch (e) { box.innerHTML = `⚠ ${esc(e.message)}`; }
+  }),
+  useSwap: (el) => {
+    const pick = el.closest('.pickrow');
+    const row = pick.querySelector('.scanrow');
+    const was = pick.dataset.avoid.split('|').filter(Boolean).join(', ');
+    row.querySelector('.sn').value = el.dataset.name;
+    row.querySelector('input[type=checkbox]').checked = true;
+    row.dataset.line = `${row.dataset.line} (swapped to ${el.dataset.name})`.slice(0, 480);
+    pick.querySelector('.nowarn').innerHTML = `Swapped${was ? ' from ' + esc(was) : ''}. Ticked and ready to add.`;
+  },
   addIngredients: () => run(async () => {
     const ov = document.getElementById('overlay');
     const title = ov.querySelector('.sheet').dataset.title;
@@ -863,9 +934,19 @@ const A = {
   authLogin: () => showAuth('login'),
   authSetup: () => showAuth('setup'),
   pickUser, doLogin, doSetup,
-  settings: () => openSheet(`<h2>${esc(S.me.name)}</h2><p class="drafts">Cork &amp; Cart v${esc(S.version)}${S.scanConfigured ? '' : ' · label scanning not configured'}</p>
-    <p class="drafts">Icons: Google Noto Emoji. Borrowed product pictures: Open Food Facts (CC BY-SA).</p>
-    <div class="actions"><button class="btn" data-a="closeSheet">Close</button><button class="btn danger" data-a="logout">Sign out</button></div>`),
+  settings: () => run(profileSheet),
+  addNo: (el, e) => { e.preventDefault(); return run(async () => {
+    const input = $('#nl_new'); const item = input.value.trim(); if (!item) return;
+    await api('/dislikes', { method: 'POST', body: { item } });
+    await loadDislikes(); profileSheet();
+  }); },
+  checkSearch: () => run(async () => {
+    const box = $('#ws_result');
+    box.textContent = 'Testing… this takes a few seconds.';
+    try { const d = await api('/diagnose/web-search', { method: 'POST', body: {} }); box.innerHTML = `${d.ok ? '✅' : '⚠️'} ${esc(d.message)} <br><small>${esc(d.model)} · ${esc(d.tool)}</small>`; }
+    catch (e) { box.textContent = '⚠️ ' + e.message; }
+  }),
+  delNo: (el) => run(async () => { await api(`/dislikes/${el.dataset.id}`, { method: 'DELETE' }); await loadDislikes(); profileSheet(); }),
   logout: () => run(async () => { await api('/logout', { method: 'POST', body: {} }); S.me = null; await boot(); }),
 
   pickList: (el) => { const k = el.dataset.kind; S.cur[k] = Number(el.dataset.id); store.set(k === 'shop' ? 'curShop' : 'curTodo', S.cur[k]); showTab(S.tab); },
