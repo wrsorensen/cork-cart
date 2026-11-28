@@ -402,11 +402,22 @@ async function onScanFile(e) {
 }
 
 const wf = (id, label, val, attrs = '') => `<div><label class="f">${label}</label><input id="${id}" type="text" value="${esc(val ?? '')}" ${attrs}></div>`;
+// default display name for a scanned bottle: Producer + Name + Year (no repeats)
+function makeName(d) {
+  const nm = (d.name || '').trim();
+  const pr = (d.producer || '').trim();
+  const parts = [];
+  if (pr && !nm.toLowerCase().includes(pr.toLowerCase())) parts.push(pr);
+  if (nm) parts.push(nm);
+  if (d.vintage && !nm.includes(String(d.vintage))) parts.push(d.vintage);
+  return parts.join(' ');
+}
 const STATUS_TEXT = { cellar: 'in your cellar', wishlist: 'on your wishlist', tried: 'already in your rated list' };
 const STATUS_TAB = { cellar: 'Cellar', wishlist: 'Wishlist', tried: 'Rated' };
 function wineSheet(w, { isNew = false, matches = [], warning = null } = {}) {
   const mine = w.ratings?.find((r) => r.user_id === S.me.id)?.rating;
   const others = (w.ratings || []).filter((r) => r.user_id !== S.me.id);
+  if (isNew && w.photo_key && w.name) w = { ...w, name: makeName(w) };
   const readOk = isNew && w.photo_key && w.name && !warning; // label was read: keep the form tucked away
   const dupe = matches.length ? `<div class="warnbox ${matches.some((m) => m.ratings.some((r) => r.rating === 'no')) ? 'bad' : ''}">
       <b>You've seen this before</b>${matches.map((m) => `<div class="match">
@@ -420,7 +431,7 @@ function wineSheet(w, { isNew = false, matches = [], warning = null } = {}) {
     : `<div class="sheetbar"><button class="ibtn" data-a="closeSheet" aria-label="Close">${ICON.close}</button><span class="grow"></span>
         <button class="ibtn danger" data-a="delWine" data-id="${w.id}" aria-label="Delete">${ICON.trash}</button>
         <button class="ibtn ok" data-a="saveWine" data-id="${w.id}" aria-label="Save">${ICON.check}</button></div>`;
-  const summary = [w.producer, w.vintage, w.varietal].filter(Boolean).join(' · ');
+  const summary = [w.varietal, w.region, w.country].filter(Boolean).join(' · ');
   const sh = openSheet(`${bar}<h2>${esc(w.name || 'New bottle')}</h2>
     ${readOk && summary ? `<p class="drafts">${esc(summary)}</p>` : ''}
     ${w.photo_key ? `<img class="photo" src="/api/photo/${esc(w.photo_key)}" alt="Label photo">` : ''}
