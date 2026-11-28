@@ -1,7 +1,7 @@
 // Cork & Cart - Cloudflare Worker API (v0.1.0)
 // Static frontend is served from /public by the assets binding; this Worker only handles /api/*.
 
-const VERSION = '0.1.16';
+const VERSION = '0.1.17';
 const MAX_USERS = 2;
 const enc = new TextEncoder();
 
@@ -576,15 +576,16 @@ route('POST', '/api/shop/scan', async ({ env, request }) => {
 
 
 // ---------- recipes ----------
-const RECIPE_SYSTEM = `You turn screenshots of ONE recipe into structured data. The images are consecutive parts of the same recipe, in order.
+const RECIPE_SYSTEM = `You turn screenshots and/or pasted text (for example a social media caption or comment) of ONE recipe into structured data. Screenshots are consecutive parts of the same recipe, in order.
 Reply with ONLY one JSON object, no prose, no code fences:
 {"title":string|null,"description":string|null,"ingredients":[string],"steps":[string],"servings":string|null,"note":string|null}
 Rules:
-- ingredients: copy each ingredient exactly as written (quantity and item), one per array entry. Include ingredients from every image, without repeats.
+- ingredients: copy each ingredient exactly as written (quantity and item), one per array entry. Combine all the sources without repeats.
 - steps: the method in order, one step per entry, without step numbers. Keep each step faithful to the text.
-- Never invent ingredients or steps. If the recipe looks cut off or incomplete, return what is visible and say so in note.
+- Ignore everything that is not part of the recipe: hashtags, emojis, @mentions, "follow me", "link in bio", ads, sponsor text, comments about the video. Remove emoji and bullet symbols from the lines you keep.
+- Never invent ingredients or steps. If the recipe looks cut off or incomplete, return what is available and say so in note.
 - title: the recipe's name (short). description: one short sentence at most, or null.
-- If there is no recipe in the images, return empty arrays, a null title, and a short note.
+- If there is no recipe in the input, return empty arrays, a null title, and a short note.
 - At most 80 ingredients and 60 steps.`;
 
 function decodeEntities(s) {
@@ -723,7 +724,8 @@ route('POST', '/api/recipes/photo', async ({ env, request }) => {
 route('POST', '/api/recipes/read', async ({ env, body }) => {
   const url = normalizeUrl(body.url);
   const keys = photoList(body.photos).slice(0, 8);
-  if (!url && !keys.length) throw new HttpError(400, 'Add a link or at least one screenshot.');
+  const pasted = str(body.text, 8000);
+  if (!url && !keys.length && !pasted) throw new HttpError(400, 'Add a link, a screenshot, or paste the caption.');
   let draft = { title: null, description: null, ingredients: [], steps: [], servings: null };
   let source = url ? { url, name: new URL(url).hostname.replace(/^www\./, '') } : null;
   let linkPhoto = null;
@@ -741,9 +743,9 @@ route('POST', '/api/recipes/read', async ({ env, body }) => {
       warnings.push("Couldn't read that link (sites like Facebook and Instagram usually block this)." + (keys.length ? '' : ' Add screenshots or type it in.'));
     }
   }
-  if (keys.length) {
+  if (keys.length || pasted) {
     if (!env.ANTHROPIC_API_KEY) {
-      warnings.push('Screenshot reading is not set up yet (no Anthropic key on the server).');
+      warnings.push('Reading screenshots and pasted text is not set up yet (no Anthropic key on the server).');
     } else {
       try {
         const images = [];
@@ -752,7 +754,8 @@ route('POST', '/api/recipes/read', async ({ env, body }) => {
           if (!obj) continue;
           images.push({ bytes: new Uint8Array(await obj.arrayBuffer()), type: obj.httpMetadata?.contentType || 'image/jpeg' });
         }
-        const j = await askJsonImages(env, images, RECIPE_SYSTEM, `Read this recipe. There ${images.length === 1 ? 'is 1 image' : `are ${images.length} images`}.`, 4096);
+        const intro = images.length ? `Read this recipe. There ${images.length === 1 ? 'is 1 image' : `are ${images.length} images`}.` : 'Read this recipe from the pasted text.';
+        const j = await askJsonImages(env, images, RECIPE_SYSTEM, pasted ? `${intro}\n\nPasted text:\n${pasted}` : intro, 4096);
         const ing = strList(j.ingredients, 80, 200);
         const steps = strList(j.steps, 60, 1000);
         if (ing.length || steps.length) {
@@ -763,7 +766,7 @@ route('POST', '/api/recipes/read', async ({ env, body }) => {
         if (j.note) warnings.push(String(j.note).slice(0, 200));
       } catch (e) {
         console.error('recipe read failed', e.message);
-        warnings.push(`Couldn't read the screenshots (${e.message}). You can type the recipe in.`);
+        warnings.push(`Couldn't read that (${e.message}). You can type the recipe in.`);
       }
     }
   }

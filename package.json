@@ -1,6 +1,6 @@
 {
   "name": "cork-cart",
-  "version": "0.1.16",
+  "version": "0.1.17",
   "private": true,
   "description": "Cork & Cart - shared shopping list, to-dos, and wine/liquor ratings for two.",
   "scripts": {

@@ -446,6 +446,8 @@ function recipeAddSheet(pre = {}) {
     <div id="r_thumbs" class="thumbs"></div>
     <button class="tbtn" data-a="recipePick">＋ Add screenshots</button>
     <input id="r_files" type="file" accept="image/*" multiple hidden>
+    <label class="f">Caption or recipe text (optional)</label>
+    <textarea id="r_text" rows="3" maxlength="8000" placeholder="If the ingredients are written under the video, copy that text and paste it here"></textarea>
     <div class="actions"><button class="btn primary" data-a="recipeRead">Read it</button></div>
     <button class="tbtn" data-a="recipeManual">Type it in myself</button>`);
   setSheetPhotos(sh, []);
@@ -458,11 +460,13 @@ function recipeEditor(r, { isNew = false, warning = null, orphans = [] } = {}) {
       ${isNew ? '' : `<button class="ibtn danger" data-a="recipeDelete" data-id="${r.id}" aria-label="Delete recipe">${ICON.trash}</button>`}
       <button class="ibtn ok" data-a="recipeSave" data-id="${r.id || ''}" aria-label="Save recipe">${ICON.check}</button></div>
     ${warning ? `<div class="warnbox">${esc(warning)}</div>` : ''}
+    ${warning && !(r.ingredients || []).length ? '<p class="drafts">Tip: if the ingredients are written under the video, copy that text and tap <b>Paste a caption</b> below.</p>' : ''}
     <div id="r_cover"></div>
     <label class="f">Name</label><input id="r_title" type="text" value="${esc(r.title || '')}" maxlength="120" placeholder="What are we cooking?" autocomplete="off">
     <label class="f">Link</label><input id="r_src" type="text" inputmode="url" value="${esc(r.source_url || '')}" placeholder="optional" autocomplete="off">
     <a class="tbtn" id="r_open" href="${esc(r.source_url || '#')}" target="_blank" rel="noopener" ${r.source_url ? '' : 'hidden'}>Open original ↗</a>
     <button class="btn primary block" data-a="recipeShop" style="margin-top:10px">Add ingredients to shopping list</button>
+    <button class="tbtn" data-a="recipePaste">📋 Paste a caption or ingredient list</button>
     <button class="tbtn" data-a="recipeFind">🔎 Find a similar recipe online</button>
     <label class="f">Ingredients (one per line)</label><div id="r_nowarn"></div><textarea id="r_ing" rows="8">${esc((r.ingredients || []).join('\n'))}</textarea>
     <label class="f">Steps (one per line)</label><textarea id="r_steps" rows="8">${esc((r.steps || []).join('\n'))}</textarea>
@@ -878,16 +882,18 @@ const A = {
     const photos = sheetPhotos(sh);
     const orphans = sheetOrphans(sh);
     setSheetOrphans(sh, []); // hand the photos over to the editor
-    recipeEditor({ title: '', source_url: url, photos, ingredients: [], steps: [] }, { isNew: true, orphans });
+    const notes = $('#r_text').value.trim();
+    recipeEditor({ title: '', source_url: url, photos, ingredients: [], steps: [], notes: notes.slice(0, 1000) }, { isNew: true, orphans });
   },
   recipeRead: () => run(async () => {
     const sh = document.querySelector('#sheetRoot .sheet');
     const url = $('#r_url').value.trim();
     const photos = sheetPhotos(sh);
-    if (!url && !photos.length) { toast('Paste a link or add a screenshot'); return; }
+    const text = $('#r_text').value.trim();
+    if (!url && !photos.length && !text) { toast('Paste a link, add a screenshot, or paste the caption'); return; }
     busy('Reading recipe…');
     let d;
-    try { d = await api('/recipes/read', { method: 'POST', body: { url, photos } }); } finally { busy(''); }
+    try { d = await api('/recipes/read', { method: 'POST', body: { url, photos, text } }); } finally { busy(''); }
     const orphans = sheetOrphans(sh);
     if (d.link_photo) orphans.push(d.link_photo);
     setSheetOrphans(sh, []); // hand the photos over to the editor
@@ -916,6 +922,31 @@ const A = {
     if (!confirm('Delete this recipe and its screenshots?')) return;
     await api(`/recipes/${el.dataset.id}`, { method: 'DELETE' });
     closeSheet(); toast('Deleted'); await refreshRecipes();
+  }),
+  recipePaste: () => {
+    openOverlay(`<div class="sheetbar"><button class="ibtn" data-a="closeOverlay" aria-label="Close">${ICON.close}</button></div>
+      <h2>Paste a caption</h2>
+      <p class="drafts">Copy everything (hashtags and emojis are fine) and paste it here. Claude will clean it up into ingredients and steps.</p>
+      <textarea id="paste_text" rows="9" maxlength="8000" placeholder="Paste here"></textarea>
+      <div id="paste_msg" class="drafts"></div>
+      <div class="actions"><button class="btn primary" data-a="recipePasteGo">Clean it up</button></div>`);
+    $('#paste_text').focus();
+  },
+  recipePasteGo: () => run(async () => {
+    const text = $('#paste_text').value.trim();
+    if (!text) { toast('Paste some text first'); return; }
+    busy('Cleaning it up…');
+    let r;
+    try { r = await api('/recipes/read', { method: 'POST', body: { text } }); } finally { busy(''); }
+    const ing = r.draft.ingredients || [], steps = r.draft.steps || [];
+    if (!ing.length && !steps.length) { $('#paste_msg').textContent = r.warning || "Couldn't find a recipe in that text."; return; }
+    if (($('#r_ing').value.trim() || $('#r_steps').value.trim()) && !confirm('Replace the current ingredients and steps with this?')) return;
+    $('#r_ing').value = ing.join('\n');
+    if (steps.length) $('#r_steps').value = steps.join('\n');
+    if (!$('#r_title').value.trim() && r.draft.title) $('#r_title').value = r.draft.title;
+    refreshNoWarn(document.querySelector('#sheetRoot .sheet'));
+    closeOverlay();
+    toast(`Cleaned up: ${ing.length} ingredients${steps.length ? `, ${steps.length} steps` : ''}. Review, then tap ✓.`);
   }),
   recipeFind: () => run(async () => {
     const sh = document.querySelector('#sheetRoot .sheet');
