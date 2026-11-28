@@ -1,7 +1,7 @@
 // Cork & Cart - Cloudflare Worker API (v0.1.0)
 // Static frontend is served from /public by the assets binding; this Worker only handles /api/*.
 
-const VERSION = '0.1.12';
+const VERSION = '0.1.13';
 const MAX_USERS = 2;
 const enc = new TextEncoder();
 
@@ -166,16 +166,16 @@ function cleanDraft(d) {
   };
 }
 
-async function callAnthropic(env, bytes, mediaType, withEffort, system = LABEL_SYSTEM, userText = 'Read this label.') {
+async function callAnthropicImages(env, images, withEffort, system, userText, maxTokens = 2048) {
   const body = {
     model: env.ANTHROPIC_MODEL || 'claude-haiku-5-5',
-    max_tokens: 2048,
+    max_tokens: maxTokens,
     system,
     messages: [
       {
         role: 'user',
         content: [
-          { type: 'image', source: { type: 'base64', media_type: mediaType, data: toBase64(bytes) } },
+          ...images.map((im) => ({ type: 'image', source: { type: 'base64', media_type: im.type, data: toBase64(im.bytes) } })),
           { type: 'text', text: userText },
         ],
       },
@@ -193,9 +193,9 @@ async function callAnthropic(env, bytes, mediaType, withEffort, system = LABEL_S
   });
 }
 
-async function askJson(env, bytes, mediaType, system, userText) {
-  let res = await callAnthropic(env, bytes, mediaType, true, system, userText);
-  if (res.status === 400) res = await callAnthropic(env, bytes, mediaType, false, system, userText); // retry without optional effort param
+async function askJsonImages(env, images, system, userText, maxTokens) {
+  let res = await callAnthropicImages(env, images, true, system, userText, maxTokens);
+  if (res.status === 400) res = await callAnthropicImages(env, images, false, system, userText, maxTokens); // retry without optional effort param
   if (!res.ok) {
     let detail = '';
     try {
@@ -207,6 +207,7 @@ async function askJson(env, bytes, mediaType, system, userText) {
   const text = (data.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('\n');
   return extractJson(text);
 }
+const askJson = (env, bytes, mediaType, system, userText) => askJsonImages(env, [{ bytes, type: mediaType }], system, userText);
 
 async function readLabel(env, bytes, mediaType) {
   const parsed = await askJson(env, bytes, mediaType, LABEL_SYSTEM, 'Read this label.');
@@ -272,6 +273,20 @@ async function lookupBarcode(env, code) {
   return null;
 }
 
+const PHOTO_RE = /^[a-f0-9-]{36}\.(jpg|png|webp)$/;
+// delete a stored photo only if no shopping item, wine or recipe still points at it
+async function photoInUse(env, key) {
+  const n =
+    (await env.DB.prepare('SELECT COUNT(*) c FROM shop_items WHERE photo_key=?').bind(key).first()).c +
+    (await env.DB.prepare('SELECT COUNT(*) c FROM wines WHERE photo_key=?').bind(key).first()).c +
+    (await env.DB.prepare("SELECT COUNT(*) c FROM recipes WHERE photos LIKE ?").bind('%' + key + '%').first()).c;
+  return n > 0;
+}
+async function deleteIfUnused(env, key) {
+  if (!PHOTO_RE.test(key) || (await photoInUse(env, key))) return false;
+  await env.PHOTOS.delete('labels/' + key);
+  return true;
+}
 async function deletePhotos(env, keys) {
   for (const k of keys) if (typeof k === 'string' && /^[a-f0-9-]{36}\.(jpg|png|webp)$/.test(k)) await env.PHOTOS.delete('labels/' + k);
 }
@@ -559,6 +574,276 @@ route('POST', '/api/shop/scan', async ({ env, request }) => {
   return { name, note, photo_key, borrowed, warning };
 });
 
+
+// ---------- recipes ----------
+const RECIPE_SYSTEM = `You turn screenshots of ONE recipe into structured data. The images are consecutive parts of the same recipe, in order.
+Reply with ONLY one JSON object, no prose, no code fences:
+{"title":string|null,"description":string|null,"ingredients":[string],"steps":[string],"servings":string|null,"note":string|null}
+Rules:
+- ingredients: copy each ingredient exactly as written (quantity and item), one per array entry. Include ingredients from every image, without repeats.
+- steps: the method in order, one step per entry, without step numbers. Keep each step faithful to the text.
+- Never invent ingredients or steps. If the recipe looks cut off or incomplete, return what is visible and say so in note.
+- title: the recipe's name (short). description: one short sentence at most, or null.
+- If there is no recipe in the images, return empty arrays, a null title, and a short note.
+- At most 80 ingredients and 60 steps.`;
+
+function decodeEntities(s) {
+  return String(s).replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi, (m, e) => {
+    const k = e.toLowerCase();
+    if (k === 'amp') return '&';
+    if (k === 'lt') return '<';
+    if (k === 'gt') return '>';
+    if (k === 'quot') return '"';
+    if (k === 'apos') return "'";
+    if (k === 'nbsp') return ' ';
+    const n = k[1] === 'x' ? parseInt(k.slice(2), 16) : parseInt(k.slice(1), 10);
+    return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m;
+  });
+}
+const cleanText = (s) => decodeEntities(String(s ?? '').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+
+function metaContent(html, prop) {
+  const a = html.match(new RegExp(`<meta[^>]+(?:property|name)=["']${prop}["'][^>]*?content=["']([^"']*)["']`, 'i'));
+  if (a) return decodeEntities(a[1]);
+  const b = html.match(new RegExp(`<meta[^>]+content=["']([^"']*)["'][^>]*?(?:property|name)=["']${prop}["']`, 'i'));
+  return b ? decodeEntities(b[1]) : null;
+}
+function findRecipeNode(node) {
+  if (!node || typeof node !== 'object') return null;
+  if (Array.isArray(node)) {
+    for (const n of node) {
+      const r = findRecipeNode(n);
+      if (r) return r;
+    }
+    return null;
+  }
+  const t = node['@type'];
+  if ((Array.isArray(t) ? t : [t]).includes('Recipe')) return node;
+  return node['@graph'] ? findRecipeNode(node['@graph']) : null;
+}
+function flatInstructions(x) {
+  if (!x) return [];
+  if (typeof x === 'string') return x.split(/\n+/).map(cleanText).filter(Boolean);
+  if (Array.isArray(x)) return x.flatMap(flatInstructions);
+  if (typeof x === 'object') {
+    if (x.itemListElement) return flatInstructions(x.itemListElement);
+    if (x.text) return flatInstructions(x.text);
+    if (x.name) return [cleanText(x.name)];
+  }
+  return [];
+}
+function imageUrlOf(img) {
+  if (!img) return null;
+  if (typeof img === 'string') return img;
+  if (Array.isArray(img)) return imageUrlOf(img[0]);
+  return typeof img === 'object' ? img.url || null : null;
+}
+function parsePage(html, pageUrl) {
+  let node = null;
+  for (const m of html.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
+    try {
+      node = findRecipeNode(JSON.parse(m[1].trim()));
+      if (node) break;
+    } catch {}
+  }
+  const host = new URL(pageUrl).hostname.replace(/^www\./, '');
+  const out = {
+    title: str(cleanText(node?.name || metaContent(html, 'og:title') || (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || ''), 120),
+    description: str(cleanText(node?.description || metaContent(html, 'og:description') || ''), 300),
+    ingredients: (node?.recipeIngredient || []).map(cleanText).filter(Boolean).slice(0, 80),
+    steps: flatInstructions(node?.recipeInstructions).slice(0, 60),
+    servings: str(cleanText(Array.isArray(node?.recipeYield) ? node.recipeYield[0] : node?.recipeYield || ''), 40),
+    image: null,
+    site: str(cleanText(metaContent(html, 'og:site_name') || host), 60),
+    isRecipe: !!node,
+  };
+  const img = imageUrlOf(node?.image) || metaContent(html, 'og:image');
+  if (img) {
+    try {
+      out.image = new URL(img, pageUrl).toString();
+    } catch {}
+  }
+  return out;
+}
+function normalizeUrl(u) {
+  const s = str(u, 500);
+  if (!s) return null;
+  try {
+    const x = new URL(/^https?:\/\//i.test(s) ? s : 'https://' + s);
+    return x.protocol === 'http:' || x.protocol === 'https:' ? x.toString() : null;
+  } catch {
+    return null;
+  }
+}
+const FETCH_UA = 'Mozilla/5.0 (compatible; CorkCart/0.1; private household app)';
+async function fetchPage(url) {
+  const r = await fetch(url, { headers: { 'user-agent': FETCH_UA, accept: 'text/html,application/xhtml+xml' }, redirect: 'follow', signal: AbortSignal.timeout(8000) });
+  if (!r.ok) throw new Error(`site answered ${r.status}`);
+  const buf = new Uint8Array(await r.arrayBuffer());
+  return { html: new TextDecoder().decode(buf.subarray(0, 2_500_000)), url: r.url || url };
+}
+async function storeRemoteImage(env, url) {
+  try {
+    const r = await fetch(url, { headers: { 'user-agent': FETCH_UA }, signal: AbortSignal.timeout(8000) });
+    const type = (r.headers.get('content-type') || '').split(';')[0];
+    if (!r.ok || !['image/jpeg', 'image/png', 'image/webp'].includes(type)) return null;
+    const bytes = new Uint8Array(await r.arrayBuffer());
+    if (!bytes.length || bytes.length > 4 * 1024 * 1024) return null;
+    const key = `${crypto.randomUUID()}.${{ 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[type]}`;
+    await env.PHOTOS.put('labels/' + key, bytes, { httpMetadata: { contentType: type } });
+    return key;
+  } catch (e) {
+    console.error('remote image failed', e.message);
+    return null;
+  }
+}
+const strList = (v, maxItems, maxLen) => (Array.isArray(v) ? v : []).map((x) => str(x, maxLen)).filter(Boolean).slice(0, maxItems);
+const photoList = (v) => (Array.isArray(v) ? v : []).filter((k) => typeof k === 'string' && PHOTO_RE.test(k)).slice(0, 12);
+const jparse = (s) => {
+  try {
+    const v = JSON.parse(s);
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+};
+
+route('POST', '/api/recipes/photo', async ({ env, request }) => {
+  const mediaType = (request.headers.get('content-type') || '').split(';')[0];
+  const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[mediaType];
+  if (!ext) throw new HttpError(400, 'Send a JPEG, PNG or WebP image.');
+  const bytes = new Uint8Array(await request.arrayBuffer());
+  if (!bytes.length) throw new HttpError(400, 'Empty image.');
+  if (bytes.length > 6 * 1024 * 1024) throw new HttpError(413, 'Image too large.');
+  const key = `${crypto.randomUUID()}.${ext}`;
+  await env.PHOTOS.put('labels/' + key, bytes, { httpMetadata: { contentType: mediaType } });
+  return { key };
+});
+
+route('POST', '/api/recipes/read', async ({ env, body }) => {
+  const url = normalizeUrl(body.url);
+  const keys = photoList(body.photos).slice(0, 8);
+  if (!url && !keys.length) throw new HttpError(400, 'Add a link or at least one screenshot.');
+  let draft = { title: null, description: null, ingredients: [], steps: [], servings: null };
+  let source = url ? { url, name: new URL(url).hostname.replace(/^www\./, '') } : null;
+  let linkPhoto = null;
+  const warnings = [];
+  if (url) {
+    try {
+      const page = await fetchPage(url);
+      const p = parsePage(page.html, page.url);
+      source = { url, name: p.site };
+      if (p.title || p.ingredients.length) draft = { title: p.title, description: p.description, ingredients: p.ingredients, steps: p.steps, servings: p.servings };
+      if (p.image) linkPhoto = await storeRemoteImage(env, p.image);
+      if (!p.isRecipe) warnings.push("That page didn't have a readable recipe" + (keys.length ? '.' : ', so only the title and picture came through. Add screenshots or type it in.'));
+    } catch (e) {
+      console.error('recipe link failed', e.message);
+      warnings.push("Couldn't read that link (sites like Facebook and Instagram usually block this)." + (keys.length ? '' : ' Add screenshots or type it in.'));
+    }
+  }
+  if (keys.length) {
+    if (!env.ANTHROPIC_API_KEY) {
+      warnings.push('Screenshot reading is not set up yet (no Anthropic key on the server).');
+    } else {
+      try {
+        const images = [];
+        for (const k of keys) {
+          const obj = await env.PHOTOS.get('labels/' + k);
+          if (!obj) continue;
+          images.push({ bytes: new Uint8Array(await obj.arrayBuffer()), type: obj.httpMetadata?.contentType || 'image/jpeg' });
+        }
+        const j = await askJsonImages(env, images, RECIPE_SYSTEM, `Read this recipe. There ${images.length === 1 ? 'is 1 image' : `are ${images.length} images`}.`, 4096);
+        const ing = strList(j.ingredients, 80, 200);
+        const steps = strList(j.steps, 60, 1000);
+        if (ing.length || steps.length) {
+          draft = { title: draft.title || str(j.title, 120), description: draft.description || str(j.description, 300), ingredients: ing.length ? ing : draft.ingredients, steps: steps.length ? steps : draft.steps, servings: draft.servings || str(j.servings, 40) };
+        } else {
+          draft.title = draft.title || str(j.title, 120);
+        }
+        if (j.note) warnings.push(String(j.note).slice(0, 200));
+      } catch (e) {
+        console.error('recipe read failed', e.message);
+        warnings.push(`Couldn't read the screenshots (${e.message}). You can type the recipe in.`);
+      }
+    }
+  }
+  return { draft, source, link_photo: linkPhoto, warning: warnings.join(' ') || null };
+});
+
+route('GET', '/api/recipes', async ({ env }) => ({
+  recipes: (await env.DB.prepare('SELECT id, title, source_url, source_name, ingredients, photos, added_by, updated_at FROM recipes ORDER BY updated_at DESC').all()).results.map((r) => ({
+    id: r.id, title: r.title, source_url: r.source_url, source_name: r.source_name, added_by: r.added_by, updated_at: r.updated_at,
+    cover: jparse(r.photos)[0] || null, ing_count: jparse(r.ingredients).length,
+  })),
+}));
+route('GET', '/api/recipes/:id', async ({ env, params }) => {
+  const r = await env.DB.prepare('SELECT * FROM recipes WHERE id=?').bind(params.id).first();
+  if (!r) throw new HttpError(404, 'Not found');
+  return { recipe: { ...r, ingredients: jparse(r.ingredients), steps: jparse(r.steps), photos: jparse(r.photos) } };
+});
+route('POST', '/api/recipes', async ({ env, user, body }) => {
+  const title = str(body.title, 120);
+  if (!title) throw new HttpError(400, 'Give the recipe a name.');
+  const t = now();
+  const r = await env.DB.prepare(
+    'INSERT INTO recipes (title, source_url, source_name, description, ingredients, steps, notes, photos, added_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)'
+  )
+    .bind(title, normalizeUrl(body.source_url), str(body.source_name, 60), str(body.description, 300), JSON.stringify(strList(body.ingredients, 80, 200)), JSON.stringify(strList(body.steps, 60, 1000)), str(body.notes, 1000), JSON.stringify(photoList(body.photos)), user.id, t, t)
+    .run();
+  return { id: r.meta.last_row_id };
+});
+route('PATCH', '/api/recipes/:id', async ({ env, params, body }) => {
+  const cur = await env.DB.prepare('SELECT photos FROM recipes WHERE id=?').bind(params.id).first();
+  if (!cur) throw new HttpError(404, 'Not found');
+  const f = { updated_at: now() };
+  if ('title' in body) {
+    f.title = str(body.title, 120);
+    if (!f.title) throw new HttpError(400, 'Give the recipe a name.');
+  }
+  if ('source_url' in body) f.source_url = normalizeUrl(body.source_url);
+  if ('description' in body) f.description = str(body.description, 300);
+  if ('notes' in body) f.notes = str(body.notes, 1000);
+  if ('ingredients' in body) f.ingredients = JSON.stringify(strList(body.ingredients, 80, 200));
+  if ('steps' in body) f.steps = JSON.stringify(strList(body.steps, 60, 1000));
+  let removed = [];
+  if ('photos' in body) {
+    const next = photoList(body.photos);
+    f.photos = JSON.stringify(next);
+    removed = jparse(cur.photos).filter((k) => !next.includes(k));
+  }
+  const u = buildUpdate('recipes', params.id, f);
+  await env.DB.prepare(u.sql).bind(...u.args).run();
+  for (const k of removed) await deleteIfUnused(env, k);
+  return { ok: true };
+});
+route('DELETE', '/api/recipes/:id', async ({ env, params }) => {
+  const r = await env.DB.prepare('SELECT photos FROM recipes WHERE id=?').bind(params.id).first();
+  await env.DB.prepare('DELETE FROM recipes WHERE id=?').bind(params.id).run();
+  for (const k of jparse(r?.photos)) await deleteIfUnused(env, k);
+  return { ok: true };
+});
+route('POST', '/api/shop/bulk', async ({ env, user, body }) => {
+  const listId = intOrNull(body.list_id);
+  const items = (Array.isArray(body.items) ? body.items : []).map((i) => ({ name: str(i?.name, 120), qty: str(i?.qty, 30), notes: str(i?.notes, 500) })).filter((i) => i.name).slice(0, 80);
+  if (!listId || !items.length) throw new HttpError(400, 'Nothing to add');
+  const t = now();
+  const recipe = str(body.recipe_title, 120);
+  await env.DB.batch(
+    items.map((i) =>
+      env.DB.prepare('INSERT INTO shop_items (list_id, name, qty, notes, recipe_title, staple, added_by, created_at, updated_at) VALUES (?,?,?,?,?,0,?,?,?)').bind(listId, i.name, i.qty, i.notes, recipe, user.id, t, t)
+    )
+  );
+  return { added: items.length };
+});
+// changed your mind about a meal: remove its items that are not in the cart yet
+route('POST', '/api/shop/remove-recipe', async ({ env, body }) => {
+  const listId = intOrNull(body.list_id);
+  const title = str(body.recipe_title, 120);
+  if (!listId || !title) throw new HttpError(400, 'Missing recipe');
+  const r = await env.DB.prepare('DELETE FROM shop_items WHERE list_id=? AND recipe_title=? AND checked=0').bind(listId, title).run();
+  return { removed: r.meta.changes || 0 };
+});
+
 // --- to-dos ---
 route('GET', '/api/todos/:listId', async ({ env, params }) => ({
   items: (
@@ -696,11 +981,7 @@ route('POST', '/api/wines/scan', async ({ env, request }) => {
 
 route('DELETE', '/api/photo/:id', async ({ env, params }) => {
   if (!/^[a-f0-9-]{36}\.(jpg|png|webp)$/.test(params.id)) throw new HttpError(404, 'Not found');
-  const used =
-    (await env.DB.prepare('SELECT COUNT(*) c FROM shop_items WHERE photo_key=?').bind(params.id).first()).c +
-    (await env.DB.prepare('SELECT COUNT(*) c FROM wines WHERE photo_key=?').bind(params.id).first()).c;
-  if (!used) await env.PHOTOS.delete('labels/' + params.id); // only photos not attached to anything
-  return { ok: true, deleted: !used };
+  return { ok: true, deleted: await deleteIfUnused(env, params.id) };
 });
 
 route('GET', '/api/photo/:id', async ({ env, params }) => {
@@ -747,7 +1028,7 @@ export default {
           return cache ?? (cache = {});
         },
       };
-      if (request.method !== 'GET' && request.method !== 'DELETE' && !path.endsWith('/scan')) {
+      if (request.method !== 'GET' && request.method !== 'DELETE' && !path.endsWith('/scan') && path !== '/api/recipes/photo') {
         try {
           cache = await request.json();
         } catch {

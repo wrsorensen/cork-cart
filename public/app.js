@@ -9,6 +9,7 @@ const S = {
   items: [], todos: [], wines: [],
   todoFilter: 'all',
   wineSeg: 'tried', wineFilter: 'all', wineQ: '',
+  recipes: [], recQ: '', pendingShare: null,
 };
 
 const $ = (s) => document.querySelector(s);
@@ -56,11 +57,29 @@ function openSheet(html) {
 }
 function closeSheet() {
   const sh = document.querySelector('#sheetRoot .sheet');
-  const orphan = sh && sh.dataset.orphan;
-  if (orphan) fetch('/api/photo/' + encodeURIComponent(orphan), { method: 'DELETE' }).catch(() => {}); // photo that never got attached to an item
+  if (sh) {
+    const keys = [];
+    if (sh.dataset.orphan) keys.push(sh.dataset.orphan);
+    try { keys.push(...JSON.parse(sh.dataset.orphans || '[]')); } catch {}
+    // photos that never got attached to an item / recipe
+    for (const k of keys) fetch('/api/photo/' + encodeURIComponent(k), { method: 'DELETE' }).catch(() => {});
+  }
+  closeOverlay();
   $('#sheetRoot').innerHTML = '';
 }
-const sheetOpen = () => !!$('#sheetRoot').firstChild;
+// a second layer on top of a sheet (photo viewer, ingredient picker) so the sheet underneath keeps its edits
+function openOverlay(html, cls = '') {
+  closeOverlay();
+  const d = document.createElement('div');
+  d.id = 'overlay';
+  d.className = 'backdrop over';
+  d.dataset.a = 'closeOverlayBackdrop';
+  d.innerHTML = `<div class="sheet ${cls}" role="dialog">${html}</div>`;
+  document.body.appendChild(d);
+  return d.querySelector('.sheet');
+}
+function closeOverlay() { document.getElementById('overlay')?.remove(); }
+const sheetOpen = () => !!$('#sheetRoot').firstChild || !!document.getElementById('overlay');
 
 // ---------- boot / auth ----------
 async function boot() {
@@ -75,6 +94,13 @@ async function boot() {
   S.cur.shop = store.get('curShop', null);
   S.cur.todo = store.get('curTodo', null);
   showTab(S.tab);
+  if (S.pendingShare) { // opened from the phone's Share menu
+    const sp = S.pendingShare;
+    S.pendingShare = null;
+    showTab('recipes');
+    recipeAddSheet({ url: sp.url });
+    history.replaceState(null, '', '/');
+  }
 }
 
 function showAuth(mode) {
@@ -137,11 +163,11 @@ function showTab(t) {
   S.tab = t;
   store.set('tab', t);
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
-  ({ shop: showShop, todo: showTodo, wine: showWine })[t]();
+  ({ shop: showShop, recipes: showRecipes, todo: showTodo, wine: showWine })[t]();
   window.scrollTo(0, 0);
 }
 async function refresh() {
-  ({ shop: refreshShop, todo: refreshTodo, wine: refreshWine })[S.tab]?.();
+  ({ shop: refreshShop, recipes: refreshRecipes, todo: refreshTodo, wine: refreshWine })[S.tab]?.();
 }
 
 // ---------- list chips (shared by shop + todo) ----------
@@ -254,7 +280,7 @@ function renderShop() {
   const row = (i) => `<div class="srow ${i.checked ? 'done' : ''}" data-a="editShop" data-id="${i.id}">
       <button class="check" data-a="toggleShop" data-id="${i.id}" aria-label="Toggle ${esc(i.name)}"></button>
       <span class="sico ${shopIconKey(i) ? '' : 'none'}">${iconSvg(shopIconKey(i) || 'cart')}</span>
-      <div class="sname">${esc(i.name)}${i.qty ? ` <span class="badge">${esc(i.qty)}</span>` : ''}${i.staple ? ' <span class="star">★</span>' : ''}</div>
+      <div class="smain"><div class="sname">${esc(i.name)}${i.qty ? ` <span class="badge">${esc(i.qty)}</span>` : ''}${i.staple ? ' <span class="star">★</span>' : ''}</div>${i.recipe_title ? `<div class="rtag">for ${esc(i.recipe_title)}</div>` : ''}</div>
       <span class="swho" title="${i.checked && i.checked_by ? 'got it' : 'added'} by ${esc(userName(i.checked && i.checked_by ? i.checked_by : i.added_by))}">${esc(initial(i.checked && i.checked_by ? i.checked_by : i.added_by))}</span></div>`;
   el.innerHTML = (open.length ? open.map(row).join('') : '<div class="empty">Nothing on the list 🎉</div>') +
     (done.length ? `<div class="section-h">In the cart (${done.length})</div>${done.map(row).join('')}` : '');
@@ -309,12 +335,147 @@ function editShop(id) {
     <a class="tbtn hebl" href="${HEB_SEARCH}${encodeURIComponent(i.name)}" target="_blank" rel="noopener">Find at H-E-B ↗</a>
     <label class="f">Item</label><input id="e_name" type="text" value="${esc(i.name)}" maxlength="120">
     <label class="f">Quantity</label><input id="e_qty" type="text" value="${esc(i.qty || '')}" maxlength="30" placeholder="e.g. 2, 1 lb">
+    ${i.recipe_title ? `<p class="drafts">On your list for <b>${esc(i.recipe_title)}</b>.</p><button class="tbtn danger" data-a="removeRecipeItems" data-title="${esc(i.recipe_title)}">Changed your mind? Remove everything for this recipe</button>` : ''}
     <label class="f">Notes</label><textarea id="e_notes" maxlength="500" placeholder="e.g. the green bottle, not the blue one">${esc(i.notes || '')}</textarea>
     <label class="f"><input type="checkbox" id="e_staple" ${i.staple ? 'checked' : ''}> ★ Staple (comes back unchecked when you clear the cart)</label>
     <details class="fold"><summary>Icon</summary>
       <div class="igrid" id="e_icons"><button type="button" class="iopt ${i.icon ? '' : 'on'}" data-a="pickIcon" data-k="auto"><small>Auto</small></button>${Object.keys(ICON_SET).filter((k) => !['tissue', 'papertowel'].includes(k)).sort().map((k) => `<button type="button" class="iopt ${i.icon === k ? 'on' : ''}" data-a="pickIcon" data-k="${k}" aria-label="${k}">${iconSvg(k, 24)}</button>`).join('')}</div>
     </details>`);
   sh.dataset.icon = i.icon || 'auto';
+}
+
+// ---------- recipes ----------
+function showRecipes() {
+  view.innerHTML = `<div class="searchrow"><input id="recQ" type="text" placeholder="Search recipes…" value="${esc(S.recQ)}" autocomplete="off">
+      <button class="ibtn ok" data-a="addRecipe" aria-label="Add a recipe">${ICON.plus}</button></div>
+    <div id="recipes"></div>`;
+  $('#recQ').addEventListener('input', (e) => { S.recQ = e.target.value; renderRecipes(); });
+  renderRecipes();
+  refreshRecipes();
+}
+async function refreshRecipes() {
+  const d = await api('/recipes').catch(() => null);
+  if (!d || S.tab !== 'recipes') return;
+  S.recipes = d.recipes;
+  renderRecipes();
+}
+function renderRecipes() {
+  const el = $('#recipes');
+  if (!el) return;
+  const q = S.recQ.trim().toLowerCase();
+  const list = S.recipes.filter((r) => !q || `${r.title} ${r.source_name || ''}`.toLowerCase().includes(q));
+  el.innerHTML = list.length ? list.map((r) => `<div class="rrow" data-a="openRecipe" data-id="${r.id}">
+      <div class="rth" style="${r.cover ? `background-image:url('/api/photo/${esc(r.cover)}')` : ''}">${r.cover ? '' : '🍳'}</div>
+      <div class="rinfo"><div class="t">${esc(r.title)}</div>
+      <div class="sub">${esc([r.source_name, r.ing_count ? `${r.ing_count} ingredients` : '', r.added_by ? `saved by ${userName(r.added_by)}` : ''].filter(Boolean).join(' · '))}</div></div></div>`).join('')
+    : `<div class="empty">${q ? 'No matches.' : 'No recipes yet. Tap ＋ to add one from screenshots or a link.'}</div>`;
+}
+
+// photo bookkeeping shared by the add sheet and the editor (state lives on the sheet element)
+const sheetPhotos = (sh) => { try { return JSON.parse(sh.dataset.photos || '[]'); } catch { return []; } };
+const setSheetPhotos = (sh, arr) => { sh.dataset.photos = JSON.stringify(arr); };
+const sheetOrphans = (sh) => { try { return JSON.parse(sh.dataset.orphans || '[]'); } catch { return []; } };
+const setSheetOrphans = (sh, arr) => { sh.dataset.orphans = JSON.stringify(arr); };
+function renderThumbs(sh) {
+  const box = sh.querySelector('#r_thumbs');
+  if (!box) return;
+  box.innerHTML = sheetPhotos(sh).map((k, i) => `<div class="th"><img src="/api/photo/${esc(k)}" alt="Screenshot ${i + 1}" data-a="bigPhoto" data-k="${esc(k)}"><button class="x" data-a="recipeDropPhoto" data-k="${esc(k)}" aria-label="Remove photo ${i + 1}">✕</button></div>`).join('');
+}
+async function onRecipeFiles(e) {
+  const files = [...e.target.files];
+  e.target.value = '';
+  const sh = document.querySelector('#sheetRoot .sheet');
+  if (!files.length || !sh) return;
+  try {
+    busy('Adding screenshots…');
+    for (const f of files) {
+      const { img, url } = await loadImage(f);
+      const blob = await renderBlob(img, null, 1600);
+      URL.revokeObjectURL(url);
+      const { key } = await api('/recipes/photo', { method: 'POST', raw: blob, type: 'image/jpeg' });
+      setSheetPhotos(sh, [...sheetPhotos(sh), key]);
+      setSheetOrphans(sh, [...sheetOrphans(sh), key]);
+    }
+    renderThumbs(sh);
+  } catch (err) { toast(err.message); }
+  busy('');
+}
+
+function recipeAddSheet(pre = {}) {
+  const sh = openSheet(`<div class="sheetbar"><button class="ibtn" data-a="closeSheet" aria-label="Close">${ICON.close}</button></div>
+    <h2>Add a recipe</h2>
+    <label class="f">Link (optional)</label><input id="r_url" type="text" inputmode="url" placeholder="Paste a link" value="${esc(pre.url || '')}" autocomplete="off">
+    <label class="f">Screenshots: add as many as the recipe needs, in order</label>
+    <div id="r_thumbs" class="thumbs"></div>
+    <button class="tbtn" data-a="recipePick">＋ Add screenshots</button>
+    <input id="r_files" type="file" accept="image/*" multiple hidden>
+    <div class="actions"><button class="btn primary" data-a="recipeRead">Read it</button></div>
+    <button class="tbtn" data-a="recipeManual">Type it in myself</button>`);
+  setSheetPhotos(sh, []);
+  setSheetOrphans(sh, []);
+  $('#r_files').addEventListener('change', onRecipeFiles);
+}
+
+function recipeEditor(r, { isNew = false, warning = null, orphans = [] } = {}) {
+  const sh = openSheet(`<div class="sheetbar"><button class="ibtn" data-a="closeSheet" aria-label="Close">${ICON.close}</button><span class="grow"></span>
+      ${isNew ? '' : `<button class="ibtn danger" data-a="recipeDelete" data-id="${r.id}" aria-label="Delete recipe">${ICON.trash}</button>`}
+      <button class="ibtn ok" data-a="recipeSave" data-id="${r.id || ''}" aria-label="Save recipe">${ICON.check}</button></div>
+    ${warning ? `<div class="warnbox">${esc(warning)}</div>` : ''}
+    <div id="r_cover"></div>
+    <label class="f">Name</label><input id="r_title" type="text" value="${esc(r.title || '')}" maxlength="120" placeholder="What are we cooking?" autocomplete="off">
+    <label class="f">Link</label><input id="r_src" type="text" inputmode="url" value="${esc(r.source_url || '')}" placeholder="optional" autocomplete="off">
+    <a class="tbtn" id="r_open" href="${esc(r.source_url || '#')}" target="_blank" rel="noopener" ${r.source_url ? '' : 'hidden'}>Open original ↗</a>
+    <button class="btn primary block" data-a="recipeShop" style="margin-top:10px">Add ingredients to shopping list</button>
+    <label class="f">Ingredients (one per line)</label><textarea id="r_ing" rows="8">${esc((r.ingredients || []).join('\n'))}</textarea>
+    <label class="f">Steps (one per line)</label><textarea id="r_steps" rows="8">${esc((r.steps || []).join('\n'))}</textarea>
+    <label class="f">Notes</label><textarea id="r_notes" maxlength="1000" placeholder="e.g. use less salt next time">${esc(r.notes || '')}</textarea>
+    <div class="section-h">Screenshots</div>
+    <div id="r_thumbs" class="thumbs"></div>
+    <button class="tbtn" data-a="recipePick">＋ Add screenshots</button>
+    <input id="r_files" type="file" accept="image/*" multiple hidden>`);
+  sh.dataset.source = r.source_name || '';
+  setSheetPhotos(sh, r.photos || []);
+  setSheetOrphans(sh, orphans);
+  $('#r_files').addEventListener('change', async (e) => { await onRecipeFiles(e); drawCover(sh); });
+  drawCover(sh);
+  renderThumbs(sh);
+}
+function drawCover(sh) {
+  const first = sheetPhotos(sh)[0];
+  const box = sh.querySelector('#r_cover');
+  if (box) box.innerHTML = first ? `<img class="photo" src="/api/photo/${esc(first)}" alt="Recipe picture" data-a="bigPhoto" data-k="${esc(first)}">` : '';
+}
+
+// "2 cups flour" -> { qty: "2 cups", name: "Flour" }
+const ING_UNITS = 'cups?|c|tbsp|tbs|tablespoons?|tsp|teaspoons?|oz|ounces?|lbs?|pounds?|g|grams?|kg|ml|l|liters?|cloves?|cans?|pinch|dash|slices?|sticks?|packages?|pkgs?|bunch|bunches|heads?';
+const ING_RE = new RegExp('^\\s*((?:\\d+\\s+)?\\d+\\s*/\\s*\\d+|\\d+(?:[.,]\\d+)?|[¼½¾⅓⅔⅛])\\s*(?:-\\s*\\d+(?:\\s*/\\s*\\d+)?)?\\s*(' + ING_UNITS + ')?\\b\\.?\\s*(?:of\\s+)?(.*)$', 'i');
+function parseIngredient(line) {
+  const m = line.match(ING_RE);
+  let qty = '', rest = line.trim();
+  if (m) { qty = (m[1] + (m[2] ? ' ' + m[2] : '')).trim(); rest = m[3].trim(); }
+  const paren = rest.match(/^(\([^)]*\))\s*(.*)$/);
+  if (paren) { qty = (qty + ' ' + paren[1]).trim(); rest = paren[2]; }
+  const pack = rest.match(/^(cans?|jars?|packages?|pkgs?|bottles?|bags?|boxes|box|containers?)\s+(?:of\s+)?(.+)$/i); // "1 (14 oz) can diced tomatoes"
+  if (pack && qty) { qty = (qty + ' ' + pack[1]).trim(); rest = pack[2]; }
+  rest = rest.split(/,|;/)[0].trim() || rest;
+  const name = rest ? rest[0].toUpperCase() + rest.slice(1) : line.trim();
+  return { name: name.slice(0, 100), qty: qty.slice(0, 30), line: line.trim() };
+}
+async function ingredientPicker(title, lines) {
+  const list = S.lists.shop.find((l) => l.id === S.cur.shop);
+  if (!list) { toast('Add a shopping list first'); return; }
+  const have = new Set((await api(`/shop/${list.id}`).catch(() => ({ items: [] }))).items.map((i) => i.name.trim().toLowerCase()));
+  const rows = lines.map(parseIngredient).map((i) => {
+    const dupe = have.has(i.name.toLowerCase());
+    return `<div class="srow scanrow" data-line="${esc(i.line)}"><input type="checkbox" ${dupe ? '' : 'checked'} aria-label="Add ${esc(i.name)}">
+      <input type="text" class="sn" value="${esc(i.name)}" maxlength="100"><input type="text" class="sq" value="${esc(i.qty)}" maxlength="30" placeholder="qty">
+      ${dupe ? '<span class="swho wide">on list</span>' : ''}</div>`;
+  }).join('');
+  const sh = openOverlay(`<div class="sheetbar"><button class="ibtn" data-a="closeOverlay" aria-label="Close">${ICON.close}</button></div>
+    <h2>Add to ${esc(list.name)}</h2><p class="drafts">Untick what you already have. Names and amounts are editable.</p>
+    ${rows || '<div class="empty">No ingredients to add yet.</div>'}
+    ${rows ? '<div class="actions"><button class="btn primary" data-a="addIngredients">Add checked items</button></div>' : ''}`);
+  sh.dataset.title = title;
 }
 
 // ---------- to-dos ----------
@@ -623,6 +784,81 @@ async function createWine(extra) {
 const A = {
   tab: (el) => showTab(el.dataset.tab),
   closeBackdrop: (el, e) => { if (e.target === el) closeSheet(); },
+  addRecipe: () => recipeAddSheet(),
+  recipePick: () => $('#r_files').click(),
+  recipeDropPhoto: (el) => run(async () => {
+    const sh = document.querySelector('#sheetRoot .sheet');
+    const k = el.dataset.k;
+    setSheetPhotos(sh, sheetPhotos(sh).filter((x) => x !== k));
+    renderThumbs(sh); drawCover(sh);
+    if (sheetOrphans(sh).includes(k)) { // added in this sheet and never saved: delete it now
+      setSheetOrphans(sh, sheetOrphans(sh).filter((x) => x !== k));
+      await api(`/photo/${encodeURIComponent(k)}`, { method: 'DELETE' });
+    } // a saved recipe's photo is removed from storage when you tap Save
+  }),
+  recipeManual: () => {
+    const sh = document.querySelector('#sheetRoot .sheet');
+    const url = $('#r_url').value.trim();
+    const photos = sheetPhotos(sh);
+    const orphans = sheetOrphans(sh);
+    setSheetOrphans(sh, []); // hand the photos over to the editor
+    recipeEditor({ title: '', source_url: url, photos, ingredients: [], steps: [] }, { isNew: true, orphans });
+  },
+  recipeRead: () => run(async () => {
+    const sh = document.querySelector('#sheetRoot .sheet');
+    const url = $('#r_url').value.trim();
+    const photos = sheetPhotos(sh);
+    if (!url && !photos.length) { toast('Paste a link or add a screenshot'); return; }
+    busy('Reading recipe…');
+    let d;
+    try { d = await api('/recipes/read', { method: 'POST', body: { url, photos } }); } finally { busy(''); }
+    const orphans = sheetOrphans(sh);
+    if (d.link_photo) orphans.push(d.link_photo);
+    setSheetOrphans(sh, []); // hand the photos over to the editor
+    recipeEditor({
+      title: d.draft.title || '', source_url: d.source?.url || url, source_name: d.source?.name || '', description: d.draft.description || '',
+      ingredients: d.draft.ingredients || [], steps: d.draft.steps || [],
+      photos: [...(d.link_photo ? [d.link_photo] : []), ...photos],
+    }, { isNew: true, warning: d.warning, orphans });
+  }),
+  openRecipe: (el) => run(async () => {
+    const { recipe } = await api(`/recipes/${el.dataset.id}`);
+    recipeEditor(recipe);
+  }),
+  recipeSave: (el) => run(async () => {
+    const sh = document.querySelector('#sheetRoot .sheet');
+    const lines = (id) => $(id).value.split('\n').map((x) => x.trim()).filter(Boolean);
+    const title = $('#r_title').value.trim();
+    if (!title) { toast('Give the recipe a name first'); return; }
+    const body = { title, source_url: $('#r_src').value.trim() || null, source_name: sh.dataset.source || null, ingredients: lines('#r_ing'), steps: lines('#r_steps'), notes: $('#r_notes').value, photos: sheetPhotos(sh) };
+    if (el.dataset.id) await api(`/recipes/${el.dataset.id}`, { method: 'PATCH', body });
+    else await api('/recipes', { method: 'POST', body });
+    setSheetOrphans(sh, []); // now attached to the recipe
+    closeSheet(); toast('Saved'); await refreshRecipes();
+  }),
+  recipeDelete: (el) => run(async () => {
+    if (!confirm('Delete this recipe and its screenshots?')) return;
+    await api(`/recipes/${el.dataset.id}`, { method: 'DELETE' });
+    closeSheet(); toast('Deleted'); await refreshRecipes();
+  }),
+  recipeShop: () => {
+    const lines = $('#r_ing').value.split('\n').map((x) => x.trim()).filter(Boolean);
+    if (!lines.length) { toast('Add some ingredients first'); return; }
+    run(() => ingredientPicker($('#r_title').value.trim() || 'recipe', lines));
+  },
+  addIngredients: () => run(async () => {
+    const ov = document.getElementById('overlay');
+    const title = ov.querySelector('.sheet').dataset.title;
+    const items = [...ov.querySelectorAll('.scanrow')].filter((r) => r.querySelector('input[type=checkbox]').checked)
+      .map((r) => ({ name: r.querySelector('.sn').value, qty: r.querySelector('.sq').value, notes: r.dataset.line.slice(0, 500) })).filter((i) => i.name.trim());
+    if (!items.length) { toast('Tick at least one item'); return; }
+    await api('/shop/bulk', { method: 'POST', body: { list_id: S.cur.shop, items, recipe_title: title } });
+    closeOverlay(); toast(`Added ${items.length} to your shopping list`);
+  }),
+  bigPhoto: (el) => { openOverlay(`<div class="sheetbar"><button class="ibtn" data-a="closeOverlay" aria-label="Close">${ICON.close}</button></div><img class="photo big" src="/api/photo/${esc(el.dataset.k)}" alt="">`); },
+  closeOverlay,
+  closeOverlayBackdrop: (el, e) => { if (e.target === el) closeOverlay(); },
+
   closeSheet,
   authLogin: () => showAuth('login'),
   authSetup: () => showAuth('setup'),
@@ -680,6 +916,13 @@ const A = {
     sh.dataset.photo = ''; sh.dataset.orphan = '';
     $('#p_photo')?.remove();
     if (k) await api(`/photo/${encodeURIComponent(k)}`, { method: 'DELETE' });
+  }),
+  removeRecipeItems: (el) => run(async () => {
+    const title = el.dataset.title;
+    const n = S.items.filter((i) => i.recipe_title === title && !i.checked).length;
+    if (!confirm(`Remove the ${n} item${n === 1 ? '' : 's'} not in your cart yet for "${title}"?`)) return;
+    await api('/shop/remove-recipe', { method: 'POST', body: { list_id: S.cur.shop, recipe_title: title } });
+    closeSheet(); toast('Removed'); await refreshShop();
   }),
   editShop: (el) => editShop(Number(el.dataset.id)),
   pickIcon: (el) => {
@@ -781,4 +1024,11 @@ setInterval(() => {
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S.me && !sheetOpen()) refresh(); });
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+(() => { // opened from the phone's Share menu (Android): /?title=&text=&url=
+  const sp = new URLSearchParams(location.search);
+  if (sp.has('url') || sp.has('text') || sp.has('title')) {
+    const found = (sp.get('url') || sp.get('text') || sp.get('title') || '').match(/https?:\/\/[^\s]+/);
+    S.pendingShare = { url: found ? found[0] : '' };
+  }
+})();
 boot().catch((e) => { view.innerHTML = `<div class="empty">Couldn't load the app. ${esc(e.message)}</div>`; });

@@ -313,3 +313,31 @@ input:focus, select:focus, textarea:focus { outline: none; border-bottom-color: 
 /* item card */
 .srow { cursor: pointer; }
 .hebl { display: inline-flex; align-items: center; text-decoration: none; margin: 2px 0 0; }
+
+/* recipes */
+.rrow { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+.rth { flex: none; width: 60px; height: 60px; border-radius: 10px; background: var(--line) center/cover; display: grid; place-items: center; font-size: 26px; }
+.rinfo { flex: 1; min-width: 0; }
+.rinfo .t { font-weight: 700; overflow-wrap: anywhere; }
+.thumbs { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0; }
+.thumbs:empty { display: none; }
+.th { position: relative; flex: none; }
+.th img { width: 84px; height: 112px; object-fit: cover; border-radius: 10px; display: block; background: var(--line); cursor: pointer; }
+.th .x { position: absolute; top: -6px; right: -6px; width: 28px; height: 28px; border-radius: 50%; border: 0; background: var(--fg); color: var(--bg); font-size: 14px; cursor: pointer; }
+.backdrop.over { z-index: 30; }
+.scanrow { min-height: 52px; }
+.scanrow input[type=checkbox] { flex: none; width: 24px; height: 24px; margin: 0 14px 0 10px; accent-color: var(--accent); }
+.scanrow .sn { flex: 1; min-width: 0; width: auto; font-weight: 600; padding: 8px 2px; }
+.scanrow .sq { flex: none; width: 70px; font-size: 14px; color: var(--muted); text-align: right; }
+.swho.wide { width: auto; padding: 0 6px; }
+nav#tabs button { font-size: 12px; }
+
+.rtag { font-size: 12px; font-weight: 500; font-style: italic; color: var(--accent); margin-left: 6px; }
+
+/* recipe tag sits on its own small line so the recipe name is never cut off */
+.smain { flex: 1; min-width: 0; padding: 4px 0; }
+.smain .sname { padding: 6px 0 0; }
+.smain .rtag { display: block; margin: 0; padding: 0 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.srow:has(.rtag) { min-height: 56px; }
+
+.scanrow .sq { width: 104px; }

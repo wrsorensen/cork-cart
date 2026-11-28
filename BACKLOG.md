@@ -1,6 +1,6 @@
 # Cork & Cart backlog (not in the current build)
 
-Current version: v0.1.12. Items are in rough priority order; Will decides what is built next.
+Current version: v0.1.13. Items are in rough priority order; Will decides what is built next.
 
 ## Decided direction, waiting its turn
 1. ~~Colour cartoon-style shopping icons~~ — DONE in v0.1.8 (Google Noto Emoji, 121 icons). Windows set has no extra emoji, so no gap-filling needed. Closest-match stand-ins: toothpaste (toothbrush), spray cleaner (sponge), tissue/paper towel (roll), chips (popcorn), jar (honey pot).
@@ -14,6 +14,11 @@ Current version: v0.1.12. Items are in rough priority order; Will decides what i
    - Place names via a free map lookup; only coordinates are sent, never the photo. Will approved this.
    - Risk: phones often strip location from photos chosen in a web page; fallback is typing/picking a place. Needs live testing.
    - Photos stored in R2 (free tier 10 GB); shrink before saving.
+
+## Recipes (v0.1.13 shipped: screenshots/links, ingredients -> shopping list tagged by recipe, Android share)
+- Rate recipes Great/Good/Okay/No like wine (Will asked to backlog it).
+- H-E-B recipe search from their recipeSitemap (today you just paste an H-E-B recipe link).
+- Video recipes: not supported on purpose.
 
 ## Smaller ideas
 - Copy/share the shopping list as text (Alysha has the app, so low priority).
