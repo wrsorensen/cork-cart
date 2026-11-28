@@ -20,6 +20,13 @@ Current version: v0.1.14. Items are in rough priority order; Will decides what i
 - H-E-B recipe search from their recipeSitemap (today you just paste an H-E-B recipe link).
 - Video recipes: not supported on purpose.
 
+## Requested by Will (recipes follow-ups), not built yet
+- **No list** (dislikes) per person, edited from the profile sheet (tap your name). When ingredients are added from a recipe, a flagged item starts unticked with a warning naming who dislikes it; optional "suggest a swap" via Claude. Simple word matching, so it will miss hidden or alternate names (e.g. "crema").
+- **Find a similar / the full recipe online** for video posts (FB/IG) or cut-off screenshots: Claude web search finds links, our own reader imports the page. Label it "similar, not the exact one in the video". Needs web search enabled on the Anthropic account (unverified) and costs a few cents per use. Cheap fallback: a "Search the web for this recipe" link.
+- **iPhone share to Cork & Cart**: iOS has no share target; workaround is a one-time Shortcut that opens the app with ?url=<shared link> (the app already reads that). Unverified on iOS.
+- **Larger text** setting in the profile sheet (Will: hard to see small text).
+- H-E-B link inside recipes (clarify what is wanted: browse H-E-B recipes link, or a Find-at-H-E-B link per ingredient).
+
 ## Smaller ideas
 - Copy/share the shopping list as text (Alysha has the app, so low priority).
 - H-E-B product index from H-E-B's public sitemaps (siteindex.xml -> productSitemap 1-3): search by name, save the exact product page link on the item. Idea came from a handoff Will pasted (another AI wrote it); UNVERIFIED: sitemap contents/terms of use, index size vs Cloudflare free-tier limits, and whether it beats the plain H-E-B search link. Revisit after testing v0.1.11's Find at H-E-B button. Needs Will's OK before any other AI also edits this repo.
