@@ -1,10 +1,10 @@
 # Cork & Cart backlog (not in the current build)
 
-Current version: v0.1.8. Items are in rough priority order; Will decides what is built next.
+Current version: v0.1.9. Items are in rough priority order; Will decides what is built next.
 
 ## Decided direction, waiting its turn
 1. ~~Colour cartoon-style shopping icons~~ — DONE in v0.1.8 (Google Noto Emoji, 121 icons). Windows set has no extra emoji, so no gap-filling needed. Closest-match stand-ins: toothpaste (toothbrush), spray cleaner (sponge), tissue/paper towel (roll), chips (popcorn), jar (honey pot).
-2. **Shopping scan-to-add** — ON HOLD until Will finishes testing v0.1.7/0.1.8. Plan: one camera button; any photo (handwritten list, product/box, fridge) -> suggested items -> tick which to add. Fridge = rough suggestions only. Read product names, not barcode stripes (works on iPhone too).
+2. ~~Shopping scan-to-add~~ — DONE in v0.1.9 (one photo: list / product / fridge -> tick items to add; fridge = only items that look low or empty).
 3. **Calendar** (at the bottom of the list on purpose).
    - Shared calendar inside the app that both people can add to.
    - Google link is one-way only: a separate Google calendar just for "us" (e.g. "Us") is read into the app. Will's personal Google calendar is NOT synced.

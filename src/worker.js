@@ -1,7 +1,7 @@
 // Cork & Cart - Cloudflare Worker API (v0.1.0)
 // Static frontend is served from /public by the assets binding; this Worker only handles /api/*.
 
-const VERSION = '0.1.8';
+const VERSION = '0.1.9';
 const MAX_USERS = 2;
 const enc = new TextEncoder();
 
@@ -166,17 +166,17 @@ function cleanDraft(d) {
   };
 }
 
-async function callAnthropic(env, bytes, mediaType, withEffort) {
+async function callAnthropic(env, bytes, mediaType, withEffort, system = LABEL_SYSTEM, userText = 'Read this label.') {
   const body = {
     model: env.ANTHROPIC_MODEL || 'claude-haiku-5-5',
     max_tokens: 2048,
-    system: LABEL_SYSTEM,
+    system,
     messages: [
       {
         role: 'user',
         content: [
           { type: 'image', source: { type: 'base64', media_type: mediaType, data: toBase64(bytes) } },
-          { type: 'text', text: 'Read this label.' },
+          { type: 'text', text: userText },
         ],
       },
     ],
@@ -193,9 +193,9 @@ async function callAnthropic(env, bytes, mediaType, withEffort) {
   });
 }
 
-async function readLabel(env, bytes, mediaType) {
-  let res = await callAnthropic(env, bytes, mediaType, true);
-  if (res.status === 400) res = await callAnthropic(env, bytes, mediaType, false); // retry without optional effort param
+async function askJson(env, bytes, mediaType, system, userText) {
+  let res = await callAnthropic(env, bytes, mediaType, true, system, userText);
+  if (res.status === 400) res = await callAnthropic(env, bytes, mediaType, false, system, userText); // retry without optional effort param
   if (!res.ok) {
     let detail = '';
     try {
@@ -205,9 +205,32 @@ async function readLabel(env, bytes, mediaType) {
   }
   const data = await res.json();
   const text = (data.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('\n');
-  const parsed = extractJson(text);
+  return extractJson(text);
+}
+
+async function readLabel(env, bytes, mediaType) {
+  const parsed = await askJson(env, bytes, mediaType, LABEL_SYSTEM, 'Read this label.');
   if (parsed.error) throw new Error(String(parsed.error));
   return cleanDraft(parsed);
+}
+
+const SHOP_SYSTEM = `You help fill a household shopping list from one photo.
+Reply with ONLY one JSON object, no prose, no code fences:
+{"kind":"list|product|fridge|unknown","items":[{"name":string,"qty":string|null}],"note":string|null}
+Rules:
+- kind "list": a handwritten or printed shopping list. Return every item written, in the order written. Put quantities (like "2" or "1 lb") in qty. Fix obvious spelling only. Do not add items.
+- kind "product": one or more products, boxes or packages. Return each as a short, generic shopping-list name (for example "Cheerios" or "Greek yogurt"). Use a brand only if it is prominent.
+- kind "fridge": a fridge, freezer, pantry or shelf. Return ONLY items that look empty, nearly empty, or running low. Never guess at things you cannot see. If nothing looks low, return an empty items array and say so in note.
+- If you cannot tell what the photo shows, use kind "unknown", an empty items array, and a short note.
+- name: sentence case, at most 40 characters. At most 40 items.`;
+
+function cleanShopScan(d) {
+  const kind = ['list', 'product', 'fridge', 'unknown'].includes(d.kind) ? d.kind : 'unknown';
+  const items = (Array.isArray(d.items) ? d.items : [])
+    .map((i) => ({ name: str(i?.name, 60), qty: str(i?.qty, 30) }))
+    .filter((i) => i.name)
+    .slice(0, 40);
+  return { kind, items, note: str(d.note, 200) };
 }
 
 // ---------- wine helpers ----------
@@ -438,6 +461,33 @@ route('POST', '/api/lists/:id/clear-checked', async ({ env, params }) => {
     env.DB.prepare('UPDATE shop_items SET checked=0, checked_by=NULL, updated_at=? WHERE list_id=? AND checked=1 AND staple=1').bind(now(), params.id),
   ]);
   return { ok: true };
+});
+
+route('POST', '/api/shop/scan', async ({ env, request }) => {
+  if (!env.ANTHROPIC_API_KEY) throw new HttpError(503, 'Photo reading is not set up yet (no Anthropic key on the server).');
+  const mediaType = (request.headers.get('content-type') || '').split(';')[0];
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(mediaType)) throw new HttpError(400, 'Send a JPEG, PNG or WebP image.');
+  const bytes = new Uint8Array(await request.arrayBuffer());
+  if (!bytes.length) throw new HttpError(400, 'Empty image.');
+  if (bytes.length > 6 * 1024 * 1024) throw new HttpError(413, 'Image too large.');
+  try {
+    return cleanShopScan(await askJson(env, bytes, mediaType, SHOP_SYSTEM, 'What should go on the shopping list from this photo?'));
+  } catch (e) {
+    console.error('shop scan failed', e.message);
+    throw new HttpError(502, `Couldn't read the photo (${e.message}).`);
+  }
+});
+route('POST', '/api/shop/bulk', async ({ env, user, body }) => {
+  const listId = intOrNull(body.list_id);
+  const items = (Array.isArray(body.items) ? body.items : []).map((i) => ({ name: str(i?.name, 120), qty: str(i?.qty, 30) })).filter((i) => i.name).slice(0, 60);
+  if (!listId || !items.length) throw new HttpError(400, 'Nothing to add');
+  const t = now();
+  await env.DB.batch(
+    items.map((i) =>
+      env.DB.prepare('INSERT INTO shop_items (list_id, name, qty, staple, added_by, created_at, updated_at) VALUES (?,?,?,0,?,?,?)').bind(listId, i.name, i.qty, user.id, t, t)
+    )
+  );
+  return { added: items.length };
 });
 
 // --- to-dos ---
