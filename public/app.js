@@ -9,7 +9,7 @@ const S = {
   items: [], todos: [], wines: [],
   todoFilter: 'all',
   wineSeg: 'tried', wineFilter: 'all', wineQ: '',
-  recipes: [], recQ: '', recTags: [], tagTried: false, pendingShare: null, dislikes: [], found: [],
+  recipes: [], recQ: '', recStar: false, recTags: [], tagTried: false, pendingShare: null, dislikes: [], found: [],
 };
 
 const $ = (s) => document.querySelector(s);
@@ -437,13 +437,16 @@ function renderRecipes() {
   for (const r of S.recipes) for (const t of r.tags) counts.set(t, (counts.get(t) || 0) + 1);
   const top = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 18).map((x) => x[0]);
   S.recTags = S.recTags.filter((t) => counts.has(t));
-  $('#recChips').innerHTML = top.length ? `<div class="chips">${top.map((t) => `<button class="chip ${S.recTags.includes(t) ? 'on' : ''}" data-a="recTag" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : '';
-  const list = S.recipes.filter((r) => recipeMatches(r, S.recQ, S.recTags));
+  const anyStar = S.recipes.some((r) => r.starred);
+  if (!anyStar) S.recStar = false;
+  $('#recChips').innerHTML = top.length || anyStar ? `<div class="chips">${anyStar ? `<button class="chip ${S.recStar ? 'on' : ''}" data-a="recStarFilter">★ Starred</button>` : ''}${top.map((t) => `<button class="chip ${S.recTags.includes(t) ? 'on' : ''}" data-a="recTag" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : '';
+  const list = S.recipes.filter((r) => (!S.recStar || r.starred) && recipeMatches(r, S.recQ, S.recTags)).sort((a, b) => (b.starred - a.starred) || (b.updated_at - a.updated_at));
   el.innerHTML = list.length ? list.map((r) => `<div class="rrow" data-a="openRecipe" data-id="${r.id}">
       <div class="rth" style="${r.cover ? `background-image:url('/api/photo/${esc(r.cover)}')` : ''}">${r.cover ? '' : '🧑‍🍳'}</div>
       <div class="rinfo"><div class="t">${esc(r.title)}</div>
-      <div class="sub">${esc([r.tags.slice(0, 3).join(', '), r.ing_count ? `${r.ing_count} ingredients` : '', r.added_by ? `saved by ${userName(r.added_by)}` : ''].filter(Boolean).join(' · '))}</div></div></div>`).join('')
-    : `<div class="empty">${S.recQ || S.recTags.length ? 'No matches. Tip: separate words with commas to see several kinds at once.' : 'No recipes yet. Tap ＋ to add one from screenshots or a link.'}</div>`;
+      <div class="sub">${esc([r.tags.slice(0, 3).join(', '), r.ing_count ? `${r.ing_count} ingredients` : '', r.added_by ? `saved by ${userName(r.added_by)}` : ''].filter(Boolean).join(' · '))}</div></div>
+      <button class="ibtn starbtn ${r.starred ? 'on' : ''}" data-a="starRecipe" data-id="${r.id}" aria-label="${r.starred ? 'Remove star (try soon)' : 'Star it (try soon)'}">${r.starred ? ICON.star : ICON.starOff}</button></div>`).join('')
+    : `<div class="empty">${S.recQ || S.recTags.length || S.recStar ? 'No matches. Tip: separate words with commas to see several kinds at once.' : 'No recipes yet. Tap ＋ to add one from screenshots or a link.'}</div>`;
 }
 
 // photo bookkeeping shared by the add sheet and the editor (state lives on the sheet element)
@@ -495,7 +498,8 @@ function recipeAddSheet(pre = {}) {
 
 function recipeEditor(r, { isNew = false, warning = null, orphans = [] } = {}) {
   const sh = openSheet(`<div class="sheetbar"><button class="ibtn" data-a="closeSheet" aria-label="Close">${ICON.close}</button><span class="grow"></span>
-      ${isNew ? '' : `<button class="ibtn danger" data-a="recipeDelete" data-id="${r.id}" aria-label="Delete recipe">${ICON.trash}</button>`}
+      ${isNew ? '' : `<button class="ibtn starbtn ${r.starred ? 'on' : ''}" id="r_star" data-a="starInEditor" data-id="${r.id}" aria-label="Try soon">${r.starred ? ICON.star : ICON.starOff}</button>
+      <button class="ibtn danger" data-a="recipeDelete" data-id="${r.id}" aria-label="Delete recipe">${ICON.trash}</button>`}
       <button class="ibtn ok" data-a="recipeSave" data-id="${r.id || ''}" aria-label="Save recipe">${ICON.check}</button></div>
     ${warning ? `<div class="warnbox">${esc(warning)}</div>` : ''}
     ${warning && !(r.ingredients || []).length ? '<p class="drafts">Tip: if the ingredients are written under the video, copy that text and tap <b>Paste a caption</b> below.</p>' : ''}
@@ -694,6 +698,8 @@ function editTodo(id) {
 
 // ---------- wine ----------
 const ICON = {
+  star: '<svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M12 3.2l2.6 5.5 6 .8-4.4 4.2 1.1 6-5.3-2.9-5.3 2.9 1.1-6L3.4 9.5l6-.8z"/></svg>',
+  starOff: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3.2l2.6 5.5 6 .8-4.4 4.2 1.1 6-5.3-2.9-5.3 2.9 1.1-6L3.4 9.5l6-.8z"/></svg>',
   search: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>',
   plus: '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
   check: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>',
@@ -949,6 +955,22 @@ const A = {
   tab: (el) => showTab(el.dataset.tab),
   closeBackdrop: (el, e) => { if (e.target === el) closeSheet(); },
   addRecipe: () => recipeAddSheet(),
+  starInEditor: (el) => run(async () => {
+    const on = !el.classList.contains('on');
+    await api(`/recipes/${el.dataset.id}`, { method: 'PATCH', body: { starred: on } });
+    el.classList.toggle('on', on); el.innerHTML = on ? ICON.star : ICON.starOff;
+    const r = S.recipes.find((x) => x.id === Number(el.dataset.id)); if (r) r.starred = on ? 1 : 0;
+    toast(on ? '★ Starred: try soon' : 'Star removed');
+  }),
+  recStarFilter: () => { S.recStar = !S.recStar; renderRecipes(); },
+  starRecipe: (el) => run(async () => {
+    const r = S.recipes.find((x) => x.id === Number(el.dataset.id));
+    if (!r) return;
+    r.starred = r.starred ? 0 : 1; // instant: it jumps to the top right away
+    renderRecipes();
+    try { await api(`/recipes/${r.id}`, { method: 'PATCH', body: { starred: !!r.starred } }); }
+    catch (e) { r.starred = r.starred ? 0 : 1; renderRecipes(); throw e; }
+  }),
   recTag: (el) => { const t = el.dataset.t; S.recTags = S.recTags.includes(t) ? S.recTags.filter((x) => x !== t) : [...S.recTags, t]; renderRecipes(); },
   recipePick: () => $('#r_files').click(),
   recipeDropPhoto: (el) => run(async () => {

@@ -1,6 +1,6 @@
 # Cork & Cart backlog (not in the current build)
 
-Current version: v1.0.1. Items are in rough priority order; Will decides what is built next.
+Current version: v1.1.0. Items are in rough priority order; Will decides what is built next.
 
 ## Decided direction, waiting its turn
 1. ~~Colour cartoon-style shopping icons~~ — DONE in v0.1.8 (Google Noto Emoji, 121 icons). Windows set has no extra emoji, so no gap-filling needed. Closest-match stand-ins: toothpaste (toothbrush), spray cleaner (sponge), tissue/paper towel (roll), chips (popcorn), jar (honey pot).
@@ -28,6 +28,10 @@ Current version: v1.0.1. Items are in rough priority order; Will decides what is
 - H-E-B link inside recipes (clarify what is wanted: browse H-E-B recipes link, or a Find-at-H-E-B link per ingredient).
 
 - **Profile: make the No list its own separate, openable section** (collapsed/expandable) so it is easier to see. Will asked to note this for later.
+
+## Notes from Will (not built yet)
+- **Add to calendar** for recipes (pick a day to cook it) once the Calendar feature exists. Related: the star ("try soon") on recipes is built in v1.1.0.
+- **Own address:** Will's site is **purosvagos.com** (with an "s"). Plan: `cork-cart.purosvagos.com` on the one Worker (Workers -> Settings -> Domains & Routes -> Add custom domain); both phones re-install after. Not started. Dev/final split is parked.
 
 ## Smaller ideas
 - Copy/share the shopping list as text (Alysha has the app, so low priority).

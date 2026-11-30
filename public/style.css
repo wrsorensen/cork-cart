@@ -13,6 +13,7 @@
   --no: #c0392b;
   --warn-ink: #b3261e;
   --ok-ink: #1f6b38;
+  --star: #c98a00;
   --warn-bg: #fff4d6;
   --radius: 14px;
 }
@@ -28,6 +29,7 @@
     --warn-bg: #3a2f12;
     --warn-ink: #ff9b8f;
     --ok-ink: #8fdca8;
+    --star: #ffc94a;
   }
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -381,3 +383,7 @@ nav#tabs button { font-size: 12px; }
 .sicon { flex: none; width: 36px; display: grid; place-items: center; color: var(--muted); }
 a.btn { display: flex; align-items: center; justify-content: center; text-decoration: none; }
 a.glink { width: 100%; margin: 6px 0 4px; }
+
+/* star = try soon */
+.starbtn { color: var(--muted); }
+.starbtn.on { color: var(--star); }

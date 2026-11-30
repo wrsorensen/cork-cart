@@ -1,7 +1,7 @@
 // Cork & Cart - Cloudflare Worker API (v0.1.0)
 // Static frontend is served from /public by the assets binding; this Worker only handles /api/*.
 
-const VERSION = '1.0.1';
+const VERSION = '1.1.0';
 const MAX_USERS = 2;
 const enc = new TextEncoder();
 
@@ -798,12 +798,12 @@ route('POST', '/api/recipes/read', async ({ env, body }) => {
 });
 
 route('GET', '/api/recipes', async ({ env }) => ({
-  recipes: (await env.DB.prepare('SELECT id, title, source_url, source_name, ingredients, notes, tags, photos, added_by, updated_at FROM recipes ORDER BY updated_at DESC').all()).results.map((r) => {
+  recipes: (await env.DB.prepare('SELECT id, title, source_url, source_name, ingredients, notes, tags, photos, added_by, updated_at, starred FROM recipes ORDER BY starred DESC, updated_at DESC').all()).results.map((r) => {
     const ing = jparse(r.ingredients);
     const tags = jparse(r.tags);
     return {
       id: r.id, title: r.title, source_url: r.source_url, source_name: r.source_name, added_by: r.added_by, updated_at: r.updated_at,
-      cover: jparse(r.photos)[0] || null, ing_count: ing.length, tags,
+      cover: jparse(r.photos)[0] || null, ing_count: ing.length, tags, starred: r.starred ? 1 : 0,
       text: `${r.title} ${tags.join(' ')} ${ing.join(' ')} ${r.notes || ''} ${r.source_name || ''}`.toLowerCase().slice(0, 4000), // for the broad search
     };
   }),
@@ -843,7 +843,9 @@ route('POST', '/api/recipes', async ({ env, user, body }) => {
 route('PATCH', '/api/recipes/:id', async ({ env, params, body }) => {
   const cur = await env.DB.prepare('SELECT photos FROM recipes WHERE id=?').bind(params.id).first();
   if (!cur) throw new HttpError(404, 'Not found');
-  const f = { updated_at: now() };
+  const onlyStar = Object.keys(body).length === 1 && 'starred' in body;
+  const f = onlyStar ? {} : { updated_at: now() }; // starring should not change the recipe's edited time
+  if ('starred' in body) f.starred = bool01(body.starred);
   if ('title' in body) {
     f.title = str(body.title, 120);
     if (!f.title) throw new HttpError(400, 'Give the recipe a name.');
