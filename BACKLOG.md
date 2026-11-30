@@ -1,6 +1,6 @@
 # Cork & Cart backlog (not in the current build)
 
-Current version: v1.2.0. Items are in rough priority order; Will decides what is built next.
+Current version: v1.3.0. Items are in rough priority order; Will decides what is built next.
 
 ## Decided direction, waiting its turn
 1. ~~Colour cartoon-style shopping icons~~ — DONE in v0.1.8 (Google Noto Emoji, 121 icons). Windows set has no extra emoji, so no gap-filling needed. Closest-match stand-ins: toothpaste (toothbrush), spray cleaner (sponge), tissue/paper towel (roll), chips (popcorn), jar (honey pot).
@@ -17,7 +17,8 @@ Current version: v1.2.0. Items are in rough priority order; Will decides what is
    - Place names via a free map lookup; only coordinates are sent, never the photo. Will approved this.
    - Risk: phones often strip location from photos chosen in a web page; fallback is typing/picking a place. Needs live testing.
    - Photos stored in R2 (free tier 10 GB); shrink before saving.
-5. Background photo: optional Auto / Sunset / Dusk picker in Profile (today it follows the phone's light/dark setting). Optional new image pair with the dog sitting and looking out at the horizon (Will said leave it for now).
+5. **Recipe sheet top bar (decide next session):** replace the "Add to calendar" text line with a calendar icon next to the star. Open question: keep the ✓ save button (safe; edits only save with it) or autosave existing recipes on close and show ✓ only for new ones (one less icon, but a stray edit can't be backed out). Recommendation: keep ✓ now, autosave later. Also still untested by Will: the Profile "Subscribe to calendar" link (Google From URL, iPhone webcal).
+6. Background photo: optional Auto / Sunset / Dusk picker in Profile (today it follows the phone's light/dark setting). Optional new image pair with the dog sitting and looking out at the horizon (Will said leave it for now).
 
 ## Recipes (v0.1.13 shipped: screenshots/links, ingredients -> shopping list tagged by recipe, Android share)
 - Rate recipes Great/Good/Okay/No like wine (Will asked to backlog it).
