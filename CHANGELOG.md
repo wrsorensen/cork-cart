@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.3.1 — New app icon
+- Cork with "C&C" on walnut planks: app icon (192, 512), Apple touch icon, editable SVG source in public/icons. Icons are opaque (iOS fills transparent corners black).
+- Not maskable (cork sits near the edges, may crop on some Android shapes).
+
 ## v1.3.0 — Calendar
 - New Calendar tab (between Wine and To-Do): month view, day agenda, coming up; add/edit/delete shared events (all day or timed, optional end date, notes).
 - Profile: Subscribe to calendar — private link (.ics) for Google / iPhone Calendar, copy button, iPhone tap-to-subscribe, reset link.
