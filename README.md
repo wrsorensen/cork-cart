@@ -18,8 +18,8 @@ A private shared app for two people (Will and Alysha): shopping lists, recipes, 
 - **Third-party:** Google Noto Emoji icons; Open Food Facts product pictures (see `THIRD_PARTY.md`).
 
 ## Two copies: final and dev
-- **Final** — Worker `cork-cart`, branch `main`, the real data. Click **Build** only when Will says "send it".
-- **Dev** — Worker `cork-cart-dev`, branch `dev`, its own database (`cork-cart-dev-db`) and photo bucket (`cork-cart-dev-photos`). It shows a blue header and a **DEV** badge and installs as "Cork & Cart DEV". Work and test here first; when happy, merge `dev` into `main`, then Build the final Worker.
+- **Final** — Worker `cork-cart`, branch `main`, the real data. **A push to `main` deploys automatically within about a minute** (Workers Builds), so never push to `main` unless Will says "send it".
+- **Dev** — Worker `cork-cart-dev`, branch `dev`, its own database (`cork-cart-dev-db`) and photo bucket (`cork-cart-dev-photos`). It shows a blue header and a **DEV** badge and installs as "Cork & Cart DEV". Pushes to `dev` deploy automatically to this Worker. Work and test here first; when Will says "send it", merge `dev` into `main` (that deploys the final app by itself).
 - Dev Worker setup (dashboard): Workers & Pages → Create → Import a repository → `wrsorensen/cork-cart` → name `cork-cart-dev` → **production branch `dev`** → deploy command `npx wrangler deploy --env dev`. Add Secrets `SETUP_CODE` and `ANTHROPIC_API_KEY`.
 
 ## Deploy (dashboard, no command line)
@@ -29,7 +29,7 @@ A private shared app for two people (Will and Alysha): shopping lists, recipes, 
 4. Open the `*.workers.dev` address; each person creates a name + PIN.
 5. Android: Chrome menu → **Install app** (needed for the Share menu). iPhone: Safari → Share → **Add to Home Screen**.
 
-**Every update:** a push to `main` does **not** deploy by itself. Open the Worker in Cloudflare and click **Build**, then fully close and reopen the app. Tap your name to confirm the version.
+**Every update:** pushes deploy by themselves (`main` -> final Worker, `dev` -> dev Worker); there is no Build click. After a push, wait about a minute, fully close and reopen the app, and tap your name to confirm the version.
 
 ## Database changes
 `migrations/0001`–`0010` are applied to the live D1 database. Add future changes as `0011_*.sql` and so on. Apply them with `npm run db:remote` (command line) or run the SQL in the Cloudflare D1 console and add a row to `d1_migrations`.
