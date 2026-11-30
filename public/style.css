@@ -398,3 +398,24 @@ a.glink { width: 100%; margin: 6px 0 4px; }
 /* star = try soon */
 .starbtn { color: var(--muted); }
 .starbtn.on { color: var(--star); }
+
+/* calendar */
+.calhead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.calttl { font-size: 20px; font-weight: 700; flex: 1; text-align: center; }
+.calgrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.calwk span { text-align: center; font-size: 13px; font-weight: 700; color: var(--muted); padding: 2px 0; }
+.calday { position: relative; height: 46px; border: 0; background: none; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--fg); }
+.calday b { font-size: 17px; font-weight: 600; }
+.calday.out { color: var(--muted); opacity: .55; }
+.calday.today b { color: var(--accent-ink); font-weight: 800; }
+.calday.sel { background: var(--accent); color: #fff; }
+.calday.sel b { color: #fff; }
+.calday i { width: 6px; height: 6px; border-radius: 50%; background: transparent; }
+.calday i.on { background: var(--accent-ink); }
+.calday.sel i.on { background: #fff; }
+.empty.small { padding: 10px 0; font-size: 15px; }
+.chk { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 600; }
+.chk input { width: 22px; height: 22px; }
+.calsub { margin: 10px 0; }
+.calsub summary { min-height: 44px; display: flex; align-items: center; font-weight: 700; color: var(--accent-ink); cursor: pointer; }
+.calsub input { width: 100%; font-size: 13px; }

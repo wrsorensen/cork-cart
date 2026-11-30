@@ -8,6 +8,7 @@ const S = {
   tab: 'shop',
   items: [], todos: [], wines: [],
   todoFilter: 'all',
+  calY: null, calM: null, calSel: null, events: [],
   wineSeg: 'tried', wineFilter: 'all', wineQ: '',
   recipes: [], recQ: '', recStar: false, recTags: [], tagTried: false, pendingShare: null, dislikes: [], found: [],
 };
@@ -180,17 +181,18 @@ function showTab(t) {
   S.tab = t;
   store.set('tab', t);
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
-  ({ shop: showShop, recipes: showRecipes, todo: showTodo, wine: showWine })[t]();
+  ({ shop: showShop, recipes: showRecipes, todo: showTodo, wine: showWine, calendar: showCalendar })[t]();
   window.scrollTo(0, 0);
 }
 async function refresh() {
-  ({ shop: refreshShop, recipes: refreshRecipes, todo: refreshTodo, wine: refreshWine })[S.tab]?.();
+  ({ shop: refreshShop, recipes: refreshRecipes, todo: refreshTodo, wine: refreshWine, calendar: refreshCalendar })[S.tab]?.();
 }
 
 
 // ---------- profile (menu / settings) ----------
 async function profileSheet() {
   await loadDislikes();
+  const calUrl = (await api('/calendar/link').catch(() => ({ url: '' }))).url;
   const mine = S.dislikes.filter((d) => d.user_id === S.me.id);
   const others = S.users.filter((u) => u.id !== S.me.id).map((u) => ({ name: u.name, items: S.dislikes.filter((d) => d.user_id === u.id).map((d) => d.item) }));
   openSheet(`<div class="sheetbar"><button class="ibtn" data-a="closeSheet" aria-label="Close">${ICON.close}</button></div>
@@ -201,6 +203,14 @@ async function profileSheet() {
     <form class="addbar" data-a="addNo"><input id="nl_new" type="text" placeholder="e.g. sour cream" maxlength="40" autocomplete="off"><button class="ibtn ok" aria-label="Add to my no list">${ICON.plus}</button></form>
     <div id="nl_list">${mine.length ? mine.map((d) => `<div class="nlrow"><span>${esc(d.item)}</span><button class="ibtn" data-a="delNo" data-id="${d.id}" aria-label="Remove ${esc(d.item)}">${ICON.close}</button></div>`).join('') : '<p class="drafts">Nothing yet.</p>'}</div>
     ${others.map((o) => `<div class="section-h">${esc(o.name)}'s no list</div><p class="drafts">${o.items.length ? esc(o.items.join(', ')) : 'Nothing yet.'}</p>`).join('')}
+    <details class="calsub"><summary>Subscribe to calendar</summary>
+      <p class="drafts">Shows your Cork &amp; Cart events in Google or iPhone Calendar (view only; edit them here). Keep this link private.</p>
+      <input id="cal_url" type="text" readonly value="${esc(calUrl)}" aria-label="Calendar link">
+      <button class="tbtn" data-a="copyCalLink">Copy link</button>
+      <a class="tbtn" id="cal_web" href="${esc(calUrl.replace(/^https?:/, 'webcal:'))}">iPhone: tap to subscribe</a>
+      <p class="drafts"><b>Google:</b> on a computer, calendar.google.com → Other calendars (+) → From URL → paste. It then appears on your phone too. It can take hours to refresh.</p>
+      <button class="tbtn" data-a="resetCalLink">Make a new link</button>
+    </details>
     <div class="section-h">Tools</div>
     <button class="tbtn" data-a="checkSearch">Check web search</button><div id="ws_result" class="drafts"></div>
     <p class="drafts" style="margin-top:18px">Icons: Google Noto Emoji. Borrowed product pictures: Open Food Facts (CC BY-SA).</p>
@@ -509,6 +519,7 @@ function recipeEditor(r, { isNew = false, warning = null, orphans = [] } = {}) {
     <label class="f">Link</label><input id="r_src" type="text" inputmode="url" value="${esc(r.source_url || '')}" placeholder="optional" autocomplete="off">
     <a class="tbtn" id="r_open" href="${esc(r.source_url || '#')}" target="_blank" rel="noopener" ${r.source_url ? '' : 'hidden'}>Open original ↗</a>
     <button class="btn primary block" data-a="recipeShop" style="margin-top:10px">Add ingredients to shopping list</button>
+    <button class="tbtn" data-a="recipeCal">📅 Add to calendar</button>
     <button class="tbtn" data-a="recipePaste">📋 Paste a caption or ingredient list</button>
     <button class="tbtn" id="r_findbtn" data-a="recipeFind">🔎 Find a similar recipe online</button>
     <label class="f">Ingredients (one per line)</label><div id="r_nowarn"></div><textarea id="r_ing" rows="8">${esc((r.ingredients || []).join('\n'))}</textarea>
@@ -694,6 +705,81 @@ function editTodo(id) {
     <label class="f">Repeat</label>
     <select id="e_repeat">${[['', 'Never'], [1, 'Daily'], [7, 'Weekly'], [14, 'Every 2 weeks'], [30, 'Monthly']].map(([v, l]) => `<option value="${v}" ${String(t.repeat_days || '') === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select>
     <div class="actions"><button class="btn danger" data-a="delTodo" data-id="${id}">Delete</button><button class="btn primary" data-a="saveTodo" data-id="${id}">Save</button></div>`);
+}
+
+// ---------- calendar ----------
+const pad2 = (n) => String(n).padStart(2, '0');
+const ymd = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+const parseYmd = (s) => new Date(s + 'T00:00:00');
+const shiftDay = (s, n) => { const d = parseYmd(s); d.setDate(d.getDate() + n); return ymd(d); };
+const fmtTime = (t) => { const [h, m] = t.split(':').map(Number); return new Date(2000, 0, 1, h, m).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }); };
+const fmtLong = (s) => parseYmd(s).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+function calGrid() {
+  const first = new Date(S.calY, S.calM, 1);
+  const start = new Date(S.calY, S.calM, 1 - first.getDay());
+  return Array.from({ length: 42 }, (_, i) => ymd(new Date(start.getFullYear(), start.getMonth(), start.getDate() + i)));
+}
+function showCalendar() {
+  if (S.calSel == null) { S.calSel = todayStr(); }
+  if (S.calY == null) { const d = parseYmd(S.calSel); S.calY = d.getFullYear(); S.calM = d.getMonth(); }
+  view.innerHTML = `<div class="calhead"><button class="ibtn" data-a="calPrev" aria-label="Previous month">‹</button>
+      <div class="calttl" id="calTtl"></div>
+      <button class="ibtn" data-a="calNext" aria-label="Next month">›</button>
+      <button class="ibtn ok" data-a="calAdd" aria-label="Add event">${ICON.plus}</button></div>
+    <div id="calGrid"></div><div id="calDay"></div>`;
+  renderCalendar();
+  refreshCalendar();
+}
+async function refreshCalendar() {
+  if (S.tab !== 'calendar') return;
+  const g = calGrid();
+  const d = await api(`/events?from=${g[0]}&to=${shiftDay(g[41], 31)}`).catch(() => null);
+  if (!d || S.tab !== 'calendar') return;
+  S.events = d.events;
+  renderCalendar();
+}
+function eventsOn(day) { return S.events.filter((e) => e.date <= day && (e.end_date || e.date) >= day); }
+function evSub(e) {
+  const t = e.start_time ? fmtTime(e.start_time) + (e.end_time ? '–' + fmtTime(e.end_time) : '') : 'All day';
+  const span = e.end_date && e.end_date !== e.date ? ` · to ${parseYmd(e.end_date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : '';
+  return t + span;
+}
+function renderCalendar() {
+  const grid = $('#calGrid');
+  if (!grid) return;
+  $('#calTtl').textContent = new Date(S.calY, S.calM, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  const today = todayStr();
+  const all = calGrid();
+  const days = all.slice(0, parseYmd(all[35]).getMonth() === S.calM ? 42 : 35); // skip a 6th week that is all next month
+  grid.innerHTML = `<div class="calgrid calwk">${['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d) => `<span>${d}</span>`).join('')}</div>
+    <div class="calgrid">${days.map((d) => {
+      const n = eventsOn(d).length;
+      const inMonth = parseYmd(d).getMonth() === S.calM;
+      return `<button class="calday ${inMonth ? '' : 'out'} ${d === today ? 'today' : ''} ${d === S.calSel ? 'sel' : ''}" data-a="calDay" data-d="${d}" aria-label="${esc(fmtLong(d))}${n ? `, ${n} event${n > 1 ? 's' : ''}` : ''}"><b>${parseYmd(d).getDate()}</b><i class="${n ? 'on' : ''}"></i></button>`;
+    }).join('')}</div>`;
+  const row = (e, showDate) => `<div class="row"><div class="grow" data-a="editEvent" data-id="${e.id}"><div class="t">${esc(e.title)}</div>
+      <div class="sub">${showDate ? `<span class="badge">${esc(parseYmd(e.date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }))}</span>` : ''}${esc(evSub(e))}${e.added_by ? ` · ${esc(userName(e.added_by))}` : ''}</div></div></div>`;
+  const dayEv = eventsOn(S.calSel);
+  const upcoming = S.events.filter((e) => e.date > S.calSel).slice(0, 5);
+  $('#calDay').innerHTML = `<div class="section-h">${esc(fmtLong(S.calSel))}${S.calSel === today ? ' · today' : ''}</div>` +
+    (dayEv.length ? dayEv.map((e) => row(e, false)).join('') : '<div class="empty small">Nothing planned</div>') +
+    (upcoming.length ? `<div class="section-h">Coming up</div>${upcoming.map((e) => row(e, true)).join('')}` : '');
+}
+function eventSheet(ev, { overlay = false } = {}) {
+  const e = ev;
+  const allDay = !e.start_time;
+  const html = `<div class="sheetbar"><button class="ibtn" data-a="${overlay ? 'closeOverlay' : 'closeSheet'}" aria-label="Close">${ICON.close}</button><span class="grow"></span>
+      ${e.id ? `<button class="ibtn danger" data-a="evDelete" data-id="${e.id}" aria-label="Delete event">${ICON.trash}</button>` : ''}
+      <button class="ibtn ok" data-a="evSave" data-id="${e.id || ''}" aria-label="Save event">${ICON.check}</button></div>
+    <h2>${e.id ? 'Edit event' : 'New event'}</h2>
+    <label class="f">What</label><input id="ev_title" type="text" value="${esc(e.title || '')}" maxlength="160" autocomplete="off" placeholder="e.g. Dinner with friends">
+    <div class="grid2"><div><label class="f">Date</label><input id="ev_date" type="date" value="${esc(e.date)}"></div>
+      <div><label class="f">Ends (optional)</label><input id="ev_end" type="date" value="${esc(e.end_date || '')}"></div></div>
+    <label class="chk"><input id="ev_all" type="checkbox" data-a="evAll" ${allDay ? 'checked' : ''}> All day</label>
+    <div id="ev_times" class="grid2" ${allDay ? 'hidden' : ''}><div><label class="f">Starts</label><input id="ev_st" type="time" value="${esc(e.start_time || '18:00')}"></div>
+      <div><label class="f">Ends</label><input id="ev_et" type="time" value="${esc(e.end_time || '')}"></div></div>
+    <label class="f">Notes</label><textarea id="ev_notes" maxlength="1000">${esc(e.notes || '')}</textarea>`;
+  return overlay ? openOverlay(html) : openSheet(html);
 }
 
 // ---------- wine ----------
@@ -1222,6 +1308,50 @@ const A = {
   }),
   delShop: (el) => run(async () => { await api(`/shop/${el.dataset.id}`, { method: 'DELETE' }); closeSheet(); await refreshShop(); }),
   clearChecked: () => run(async () => { await api(`/lists/${S.cur.shop}/clear-checked`, { method: 'POST', body: {} }); await refreshShop(); toast('Cart cleared'); }),
+
+  calPrev: () => { const d = new Date(S.calY, S.calM - 1, 1); S.calY = d.getFullYear(); S.calM = d.getMonth(); renderCalendar(); refreshCalendar(); },
+  calNext: () => { const d = new Date(S.calY, S.calM + 1, 1); S.calY = d.getFullYear(); S.calM = d.getMonth(); renderCalendar(); refreshCalendar(); },
+  calDay: (el) => {
+    S.calSel = el.dataset.d;
+    const d = parseYmd(S.calSel);
+    if (d.getMonth() !== S.calM || d.getFullYear() !== S.calY) { S.calY = d.getFullYear(); S.calM = d.getMonth(); renderCalendar(); refreshCalendar(); } else renderCalendar();
+  },
+  calAdd: () => eventSheet({ date: S.calSel || todayStr() }),
+  editEvent: (el) => { const e = S.events.find((x) => x.id === Number(el.dataset.id)); if (e) eventSheet(e); },
+  evAll: (el) => { $('#ev_times').hidden = el.checked; },
+  evSave: (el) => run(async () => {
+    const allDay = $('#ev_all').checked;
+    const body = { title: $('#ev_title').value, date: $('#ev_date').value, end_date: $('#ev_end').value || null, notes: $('#ev_notes').value,
+      start_time: allDay ? null : ($('#ev_st').value || null), end_time: allDay ? null : ($('#ev_et').value || null) };
+    if (!body.title.trim()) { toast('Give it a name first'); return; }
+    if (!body.date) { toast('Pick a date'); return; }
+    const id = el.dataset.id;
+    await api(id ? `/events/${id}` : '/events', { method: id ? 'PATCH' : 'POST', body });
+    const inOverlay = !!document.getElementById('overlay');
+    if (inOverlay) closeOverlay(); else closeSheet();
+    toast(id ? 'Saved' : 'Added to calendar');
+    if (S.tab === 'calendar') { S.calSel = body.date; const d = parseYmd(body.date); S.calY = d.getFullYear(); S.calM = d.getMonth(); renderCalendar(); await refreshCalendar(); }
+  }),
+  evDelete: (el) => run(async () => {
+    if (!confirm('Delete this event?')) return;
+    await api(`/events/${el.dataset.id}`, { method: 'DELETE' });
+    closeSheet(); await refreshCalendar();
+  }),
+  recipeCal: () => {
+    const sh = document.querySelector('.sheet');
+    const title = ($('#r_title')?.value || '').trim();
+    const link = ($('#r_src')?.value || '').trim();
+    eventSheet({ title: title ? `Cook: ${title}` : '', date: todayStr(), notes: link }, { overlay: true });
+  },
+  copyCalLink: () => run(async () => {
+    const url = $('#cal_url').value;
+    try { await navigator.clipboard.writeText(url); toast('Link copied'); } catch { $('#cal_url').select(); toast('Press and hold to copy'); }
+  }),
+  resetCalLink: () => run(async () => {
+    if (!confirm('Make a new link? The old one stops working, and you will need to subscribe again on each phone.')) return;
+    const d = await api('/calendar/link/reset', { method: 'POST', body: {} });
+    $('#cal_url').value = d.url; $('#cal_web').href = d.url.replace(/^https?:/, 'webcal:'); toast('New link made');
+  }),
 
   addTodo: (el, e) => { e.preventDefault(); return run(async () => {
     const input = $('#addName'); const title = input.value.trim(); if (!title) return;

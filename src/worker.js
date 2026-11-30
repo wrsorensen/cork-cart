@@ -1,7 +1,7 @@
 // Cork & Cart - Cloudflare Worker API (v0.1.0)
 // Static frontend is served from /public by the assets binding; this Worker only handles /api/*.
 
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const MAX_USERS = 2;
 const enc = new TextEncoder();
 
@@ -1189,6 +1189,130 @@ route('POST', '/api/lists/:id/clear-done', async ({ env, params }) => {
   await env.DB.prepare('DELETE FROM todos WHERE list_id=? AND done=1').bind(params.id).run();
   return { ok: true };
 });
+
+// --- calendar ---
+const isTime = (s) => typeof s === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
+function eventFields(body, partial = false) {
+  const f = {};
+  if (!partial || 'title' in body) {
+    f.title = str(body.title, 160);
+    if (!f.title) throw new HttpError(400, 'Title required');
+  }
+  if (!partial || 'date' in body) {
+    if (!isDate(body.date)) throw new HttpError(400, 'Date required');
+    f.date = body.date;
+  }
+  if ('end_date' in body) f.end_date = isDate(body.end_date) ? body.end_date : null;
+  if ('start_time' in body) f.start_time = isTime(body.start_time) ? body.start_time : null;
+  if ('end_time' in body) f.end_time = isTime(body.end_time) ? body.end_time : null;
+  if ('notes' in body) f.notes = str(body.notes, 1000);
+  return f;
+}
+route('GET', '/api/events', async ({ env, url }) => {
+  const from = url.searchParams.get('from');
+  const to = url.searchParams.get('to');
+  if (!isDate(from) || !isDate(to)) throw new HttpError(400, 'from and to dates required');
+  const rows = (
+    await env.DB.prepare('SELECT * FROM events WHERE date <= ? AND COALESCE(end_date, date) >= ? ORDER BY date, start_time IS NULL DESC, start_time, id')
+      .bind(to, from)
+      .all()
+  ).results;
+  return { events: rows };
+});
+route('POST', '/api/events', async ({ env, user, body }) => {
+  const f = eventFields(body);
+  if (f.end_date && f.end_date < f.date) f.end_date = null;
+  const t = now();
+  const r = await env.DB.prepare(
+    'INSERT INTO events (title, date, end_date, start_time, end_time, notes, added_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)'
+  )
+    .bind(f.title, f.date, f.end_date ?? null, f.start_time ?? null, f.end_time ?? null, f.notes ?? null, user.id, t, t)
+    .run();
+  return { id: r.meta.last_row_id };
+});
+route('PATCH', '/api/events/:id', async ({ env, params, body }) => {
+  const cur = await env.DB.prepare('SELECT * FROM events WHERE id=?').bind(params.id).first();
+  if (!cur) throw new HttpError(404, 'Not found');
+  const f = eventFields(body, true);
+  const date = f.date ?? cur.date;
+  const end = 'end_date' in f ? f.end_date : cur.end_date;
+  if (end && end < date) f.end_date = null;
+  f.updated_at = now();
+  const u = buildUpdate('events', params.id, f);
+  await env.DB.prepare(u.sql).bind(...u.args).run();
+  return { ok: true };
+});
+route('DELETE', '/api/events/:id', async ({ env, params }) => {
+  await env.DB.prepare('DELETE FROM events WHERE id=?').bind(params.id).run();
+  return { ok: true };
+});
+
+// Private subscribe link: a long random token in the URL (no login possible from Google/iPhone Calendar).
+async function calToken(env, reset = false) {
+  if (!reset) {
+    const row = await env.DB.prepare("SELECT value FROM settings WHERE key='cal_token'").first();
+    if (row) return row.value;
+  }
+  const token = randHex(24);
+  await env.DB.prepare("INSERT INTO settings (key, value) VALUES ('cal_token', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value")
+    .bind(token)
+    .run();
+  return token;
+}
+route('GET', '/api/calendar/link', async ({ env, url }) => ({ url: `${url.origin}/api/cal/${await calToken(env)}.ics` }));
+route('POST', '/api/calendar/link/reset', async ({ env, url }) => ({ url: `${url.origin}/api/cal/${await calToken(env, true)}.ics` }));
+
+const icsEsc = (v) => String(v ?? '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+function icsFold(line) {
+  const enc = new TextEncoder();
+  const out = [];
+  let cur = '';
+  let bytes = 0;
+  for (const ch of line) {
+    const n = enc.encode(ch).length;
+    if (bytes + n > (out.length ? 74 : 75)) { out.push(cur); cur = ''; bytes = 0; }
+    cur += ch;
+    bytes += n;
+  }
+  out.push(cur);
+  return out.join('\r\n ');
+}
+const icsDate = (d) => d.replace(/-/g, '');
+const icsTime = (d, t) => `${d.replace(/-/g, '')}T${t.replace(':', '')}00`;
+function buildIcs(events) {
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Cork & Cart//Calendar//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:Cork & Cart', 'X-PUBLISHED-TTL:PT1H', 'REFRESH-INTERVAL;VALUE=DURATION:PT1H'];
+  for (const e of events) {
+    lines.push('BEGIN:VEVENT', `UID:ev${e.id}@cork-cart`, `DTSTAMP:${stamp}`);
+    if (e.start_time) {
+      const endDay = e.end_date || e.date;
+      let endTime = e.end_time;
+      if (!endTime || (endDay === e.date && endTime <= e.start_time)) {
+        // default length 1 hour (capped at 23:59 on the same day)
+        const [h, m] = e.start_time.split(':').map(Number);
+        endTime = h >= 23 ? '23:59' : `${String(h + 1).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+      }
+      lines.push(`DTSTART:${icsTime(e.date, e.start_time)}`, `DTEND:${icsTime(endDay, endTime)}`);
+    } else {
+      lines.push(`DTSTART;VALUE=DATE:${icsDate(e.date)}`, `DTEND;VALUE=DATE:${icsDate(addDays(e.end_date || e.date, 1))}`);
+    }
+    lines.push(`SUMMARY:${icsEsc(e.title)}`);
+    if (e.notes) lines.push(`DESCRIPTION:${icsEsc(e.notes)}`);
+    lines.push('END:VEVENT');
+  }
+  lines.push('END:VCALENDAR');
+  return lines.map(icsFold).join('\r\n') + '\r\n';
+}
+route('GET', '/api/cal/:file', async ({ env, params }) => {
+  const m = /^([a-f0-9]{48})\.ics$/.exec(params.file);
+  const row = m && (await env.DB.prepare("SELECT value FROM settings WHERE key='cal_token'").first());
+  if (!row || row.value !== m[1]) throw new HttpError(404, 'Not found');
+  const from = addDays(new Date().toISOString().slice(0, 10), -120); // keep recent history, skip ancient events
+  const events = (await env.DB.prepare('SELECT * FROM events WHERE COALESCE(end_date, date) >= ? ORDER BY date, start_time, id').bind(from).all()).results;
+  return new Response(buildIcs(events), {
+    headers: { 'content-type': 'text/calendar; charset=utf-8', 'cache-control': 'private, max-age=300' },
+  });
+}, { public: true });
 
 // --- wines ---
 route('GET', '/api/wines', async ({ env }) => ({ wines: await loadWines(env) }));
