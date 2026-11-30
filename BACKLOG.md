@@ -18,8 +18,9 @@ Current version: v1.3.2. Items are in rough priority order; Will decides what is
    - Risk: phones often strip location from photos chosen in a web page; fallback is typing/picking a place. Needs live testing.
    - Photos stored in R2 (free tier 10 GB); shrink before saving.
 5. **Recipe sheet top bar (decide next session):** replace the "Add to calendar" text line with a calendar icon next to the star. Open question: keep the ✓ save button (safe; edits only save with it) or autosave existing recipes on close and show ✓ only for new ones (one less icon, but a stray edit can't be backed out). Recommendation: keep ✓ now, autosave later. Also still untested by Will: the Profile "Subscribe to calendar" link (Google From URL, iPhone webcal).
-6. **Lists chip row ("+ / ···" is loud):** Will's idea: show only a small + to add a list, and put Delete (and Rename) list inside each list. Not built yet.
-7. Background photo: optional Auto / Sunset / Dusk picker in Profile (today it follows the phone's light/dark setting). Optional new image pair with the dog sitting and looking out at the horizon (Will said leave it for now).
+6. **Header + footer bar redesign (Will, tomorrow):** the cork icon in the header "looks like shit" in v1.3.2 (30px cork next to the title on the solid burgundy bar). Rethink header and footer/tab bar together (icon treatment, nav icon set, label contrast, how the bottom fade sits behind the bar). Item 4 of the v1.3.2 check (bottom fade behind the tab bar) was unclear to Will; re-explain with before/after screenshots.
+7. **Lists chip row ("+ / ···" is loud):** Will's idea: show only a small + to add a list, and put Delete (and Rename) list inside each list. Not built yet.
+8. Background photo: optional Auto / Sunset / Dusk picker in Profile (today it follows the phone's light/dark setting). Optional new image pair with the dog sitting and looking out at the horizon (Will said leave it for now).
 
 ## Recipes (v0.1.13 shipped: screenshots/links, ingredients -> shopping list tagged by recipe, Android share)
 - Rate recipes Great/Good/Okay/No like wine (Will asked to backlog it).
