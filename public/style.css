@@ -40,6 +40,17 @@ body {
   font: 17px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   min-height: 100dvh;
 }
+/* Background photo (original art, see THIRD_PARTY.md): faded, with a reading veil */
+body::before {
+  content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: var(--bg) url(/bg-day.jpg) center/cover no-repeat;
+}
+body::after {
+  content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: var(--bg); opacity: .72;
+}
+@media (prefers-color-scheme: dark) { body::before { background-image: url(/bg-dusk.jpg); } body::after { opacity: .62; } }
+main#view { text-shadow: 0 0 6px var(--bg), 0 0 2px var(--bg); }
 [hidden] { display: none !important; }
 button, input, select, textarea { font: inherit; color: inherit; }
 
@@ -59,7 +70,7 @@ main#view { padding: 12px 14px calc(96px + env(safe-area-inset-bottom)); max-wid
 
 nav#tabs {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; display: flex;
-  background: var(--card); border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--card) 93%, transparent); border-top: 1px solid var(--line);
   padding-bottom: env(safe-area-inset-bottom);
 }
 nav#tabs button {
