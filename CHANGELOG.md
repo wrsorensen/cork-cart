@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.3.2 — Polish
+- Recipe sheet: calendar icon in the top bar (next to the star) replaces the "Add to calendar" text line.
+- Header: small cork icon next to "Cork & Cart".
+- Background: reading veil is heavier toward the bottom, behind the tab bar.
+
 ## v1.3.1 — New app icon
 - Cork with "C&C" on walnut planks: app icon (192, 512), Apple touch icon, editable SVG source in public/icons. Icons are opaque (iOS fills transparent corners black).
 - Not maskable (cork sits near the edges, may crop on some Android shapes).

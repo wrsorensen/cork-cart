@@ -508,6 +508,7 @@ function recipeAddSheet(pre = {}) {
 
 function recipeEditor(r, { isNew = false, warning = null, orphans = [] } = {}) {
   const sh = openSheet(`<div class="sheetbar"><button class="ibtn" data-a="closeSheet" aria-label="Close">${ICON.close}</button><span class="grow"></span>
+      <button class="ibtn" data-a="recipeCal" aria-label="Add to calendar">${ICON.calendar}</button>
       ${isNew ? '' : `<button class="ibtn starbtn ${r.starred ? 'on' : ''}" id="r_star" data-a="starInEditor" data-id="${r.id}" aria-label="Try soon">${r.starred ? ICON.star : ICON.starOff}</button>
       <button class="ibtn danger" data-a="recipeDelete" data-id="${r.id}" aria-label="Delete recipe">${ICON.trash}</button>`}
       <button class="ibtn ok" data-a="recipeSave" data-id="${r.id || ''}" aria-label="Save recipe">${ICON.check}</button></div>
@@ -519,7 +520,6 @@ function recipeEditor(r, { isNew = false, warning = null, orphans = [] } = {}) {
     <label class="f">Link</label><input id="r_src" type="text" inputmode="url" value="${esc(r.source_url || '')}" placeholder="optional" autocomplete="off">
     <a class="tbtn" id="r_open" href="${esc(r.source_url || '#')}" target="_blank" rel="noopener" ${r.source_url ? '' : 'hidden'}>Open original ↗</a>
     <button class="btn primary block" data-a="recipeShop" style="margin-top:10px">Add ingredients to shopping list</button>
-    <button class="tbtn" data-a="recipeCal">📅 Add to calendar</button>
     <button class="tbtn" data-a="recipePaste">📋 Paste a caption or ingredient list</button>
     <button class="tbtn" id="r_findbtn" data-a="recipeFind">🔎 Find a similar recipe online</button>
     <label class="f">Ingredients (one per line)</label><div id="r_nowarn"></div><textarea id="r_ing" rows="8">${esc((r.ingredients || []).join('\n'))}</textarea>
@@ -790,6 +790,7 @@ const ICON = {
   plus: '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
   check: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>',
   trash: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a1 1 0 001 1h8a1 1 0 001-1l1-12M9 7V4h6v3"/></svg>',
+  calendar: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><circle cx="12" cy="15" r="1.3" fill="currentColor"/></svg>',
   close: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   camera: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z"/><circle cx="12" cy="13" r="3.6"/></svg>',
   image: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4.5 4 3.5 3-2.5 4 3.5"/></svg>',

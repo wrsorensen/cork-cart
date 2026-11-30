@@ -1,7 +1,7 @@
 // Cork & Cart - Cloudflare Worker API (v0.1.0)
 // Static frontend is served from /public by the assets binding; this Worker only handles /api/*.
 
-const VERSION = '1.3.1';
+const VERSION = '1.3.2';
 const MAX_USERS = 2;
 const enc = new TextEncoder();
 
