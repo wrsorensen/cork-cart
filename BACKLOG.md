@@ -1,19 +1,23 @@
 # Cork & Cart backlog (not in the current build)
 
-Current version: v1.1.0. Items are in rough priority order; Will decides what is built next.
+Current version: v1.2.0. Items are in rough priority order; Will decides what is built next.
 
 ## Decided direction, waiting its turn
 1. ~~Colour cartoon-style shopping icons~~ — DONE in v0.1.8 (Google Noto Emoji, 121 icons). Windows set has no extra emoji, so no gap-filling needed. Closest-match stand-ins: toothpaste (toothbrush), spray cleaner (sponge), tissue/paper towel (roll), chips (popcorn), jar (honey pot).
 2. ~~Shopping add-from-photo~~ — DONE in v0.1.10: one product per photo, short name, photo kept on the item (photo icon on the row). Handwritten-list reading was REMOVED on purpose (the app replaces handwritten lists).
-3. **Calendar** (at the bottom of the list on purpose).
-   - Shared calendar inside the app that both people can add to.
-   - Google link is one-way only: a separate Google calendar just for "us" (e.g. "Us") is read into the app. Will's personal Google calendar is NOT synced.
-   - Alysha mostly uses the app (iCloud); reminders need push notifications (separate item).
-4. **Memories tab** (at the bottom of the list on purpose).
+3. **Calendar + Home screen (next, planned as v1.3.0)**
+   - Standalone shared calendar inside the app (events live in our own D1 table; both people add/edit).
+   - Google/iPhone link is a one-way **private subscribe feed (.ics)**; set up from a "Subscribe to calendar" section in Profile. Google can be slow to refresh subscribed calendars (unverified).
+   - **Home screen** as the first footer tab (cards: today's events, to-dos due, shopping count, starred recipes). Calendar opens from Home. Rule: footer stays at 5 tabs or fewer; new features become Home cards.
+   - "Add to calendar" button on recipes.
+   - Reminders (Phase 2): push notifications. Compare OneSignal vs web push straight from the Worker; iPhone needs the app installed on the Home Screen (iOS 16.4+). Unverified.
+   - Backlog behind it: repeating events; two-way Google Calendar sync (way back, only if the feed works well).
+4. **Memories** — HARD BACKLOG: saved idea, may never be built. Not a footer tab; if built, it would be a Home card.
    - Photos with date and location read from the photo's metadata.
    - Place names via a free map lookup; only coordinates are sent, never the photo. Will approved this.
    - Risk: phones often strip location from photos chosen in a web page; fallback is typing/picking a place. Needs live testing.
    - Photos stored in R2 (free tier 10 GB); shrink before saving.
+5. Background photo: optional Auto / Sunset / Dusk picker in Profile (today it follows the phone's light/dark setting). Optional new image pair with the dog sitting and looking out at the horizon (Will said leave it for now).
 
 ## Recipes (v0.1.13 shipped: screenshots/links, ingredients -> shopping list tagged by recipe, Android share)
 - Rate recipes Great/Good/Okay/No like wine (Will asked to backlog it).
