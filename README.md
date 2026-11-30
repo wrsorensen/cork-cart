@@ -1,4 +1,4 @@
-# Cork & Cart — v1.0.0
+# Cork & Cart — v1.0.1
 
 A private shared app for two people (Will and Alysha): shopping lists, recipes, wine/liquor ratings, and to-dos. Installs on both Android and iPhone as a home-screen app.
 
@@ -24,7 +24,7 @@ A private shared app for two people (Will and Alysha): shopping lists, recipes, 
 4. Open the `*.workers.dev` address; each person creates a name + PIN.
 5. Android: Chrome menu → **Install app** (needed for the Share menu). iPhone: Safari → Share → **Add to Home Screen**.
 
-**Every update:** a push to `main` does **not** deploy by itself. Open the Worker in Cloudflare and click **Build**, then fully close and reopen the app. Tap your name to confirm the version.
+**Every update:** a push to `main` deploys by itself (Cloudflare Workers Builds, about a minute); there is no Build click. After a push, fully close and reopen the app and tap your name to confirm the version.
 
 ## Database changes
 `migrations/0001`–`0010` are applied to the live D1 database. Add future changes as `0011_*.sql` and so on. Apply them with `npm run db:remote` (command line) or run the SQL in the Cloudflare D1 console and add a row to `d1_migrations`.

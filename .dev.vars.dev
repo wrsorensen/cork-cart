@@ -1,0 +1,4 @@
+SETUP_CODE=test-setup-code-123
+ANTHROPIC_API_KEY=fake-local-key
+ANTHROPIC_API_URL=http://127.0.0.1:8799
+OFF_API_URL=http://127.0.0.1:8798

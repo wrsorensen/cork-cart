@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.0.1
+Barcode scans: the item name is now read from the borrowed product picture (e.g. "Jalapeno Slices"), and the fallback uses the database's real product name instead of its generic category word (was "Pickles").
+
 ## v1.0.0
 First full release. Same code as v0.1.20; the version number marks "ready for daily use by two people".
 

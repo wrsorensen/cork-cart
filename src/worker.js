@@ -1,7 +1,7 @@
 // Cork & Cart - Cloudflare Worker API (v0.1.0)
 // Static frontend is served from /public by the assets binding; this Worker only handles /api/*.
 
-const VERSION = '1.0.0';
+const VERSION = '1.0.1';
 const MAX_USERS = 2;
 const enc = new TextEncoder();
 
@@ -265,7 +265,7 @@ async function lookupBarcode(env, code) {
           if (bytes.length && bytes.length <= 4 * 1024 * 1024) image = { bytes, type: ct };
         }
       }
-      return { name: str(j.product.generic_name || j.product.product_name, 40), image };
+      return { name: str(j.product.product_name || j.product.generic_name, 40), image }; // real product name first; the generic category word (e.g. "Pickles") only as a last resort
     } catch (e) {
       console.error('barcode lookup failed', e.message);
     }
@@ -564,6 +564,13 @@ route('POST', '/api/shop/scan', async ({ env, request }) => {
     if (found?.image) {
       photo_key = await save(found.image.bytes, found.image.type);
       borrowed = true;
+    }
+    if (!name && found?.image && env.ANTHROPIC_API_KEY) {
+      try { // the borrowed picture is a clear front-of-pack shot, so let Claude read the name off it
+        name = cleanShopScan(await askJson(env, found.image.bytes, found.image.type, SHOP_SYSTEM, 'What is this product? Give the short shopping-list name.')).name || null;
+      } catch (e) {
+        console.error('naming from borrowed picture failed', e.message);
+      }
     }
     if (found?.name && !name) name = found.name;
     if (!photo_key) warning = (warning ? warning + ' ' : '') + "Couldn't find a picture for that barcode. Added the name only.";
