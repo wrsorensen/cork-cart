@@ -423,27 +423,28 @@ a.glink { width: 100%; margin: 6px 0 4px; }
 .calsub summary { min-height: 44px; display: flex; align-items: center; font-weight: 700; color: var(--accent-ink); cursor: pointer; }
 .calsub input { width: 100%; font-size: 13px; }
 
-/* home: water card */
-.wcard { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 12px; width: 100%; text-align: left; display: block; color: var(--fg); }
-.wcard .section-h { margin-top: 0; }
-.wperson { padding: 10px 0; border-top: 1px solid var(--line); }
-.wperson:first-of-type { border-top: 0; }
-.whead { display: flex; justify-content: space-between; align-items: baseline; font-size: 18px; }
-.wtot { font-weight: 700; }
+/* home cards */
+.wcard { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 10px; width: 100%; text-align: left; display: block; color: var(--fg); font: inherit; }
+.homecard { cursor: pointer; }
+.hcard-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.hcard-h b { font-size: 18px; }
+.hcard-h .sub, .wcard .sub { font-size: 14px; color: var(--muted); }
+.chev { font-size: 26px; color: var(--muted); line-height: 1; }
+.wbtns { display: flex; gap: 8px; flex: none; }
+.wplus { min-height: 44px; padding: 0 18px; font-size: 17px; }
+.wundo { min-height: 44px; min-width: 44px; padding: 0; font-size: 20px; }
+.wline { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.wn { width: 58px; flex: none; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wsegs { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.wbar { height: 12px; border-radius: 6px; background: var(--line); overflow: hidden; }
+.wbar i { display: block; height: 100%; background: #3a8fd0; border-radius: 6px; }
+.wbar.now { outline: 2px solid var(--accent-ink); outline-offset: 1px; }
+.wtot { flex: none; font-size: 15px; font-weight: 700; min-width: 54px; text-align: right; }
 .wtot.hit { color: var(--ok-ink); }
-.wbars { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 8px; }
-.wcol { display: flex; flex-direction: column; gap: 3px; align-items: stretch; font-size: 13px; }
-.wcol span { font-weight: 600; }
-.wcol small { color: var(--muted); font-size: 12px; }
-.wcol.now span { color: var(--accent-ink); }
-.wbar { height: 16px; border-radius: 8px; background: var(--line); overflow: hidden; }
-.wbar i { display: block; height: 100%; background: #3a8fd0; border-radius: 8px; }
-.wcol.now .wbar { outline: 2px solid var(--accent-ink); outline-offset: 1px; }
-.wstreak { margin-top: 6px; font-size: 14px; font-weight: 600; }
-.wbtns { display: flex; gap: 10px; margin-top: 12px; }
-.wplus { flex: 1; min-height: 56px; font-size: 20px; }
-.wbtns .btn:not(.wplus) { min-height: 56px; }
-.todocard { display: flex; align-items: center; justify-content: space-between; font: inherit; cursor: pointer; }
-.todocard b { font-size: 18px; }
-.todocard .sub { font-size: 14px; color: var(--muted); margin-top: 2px; }
-.todocard .chev { font-size: 28px; color: var(--muted); }
+.wstreak { flex: none; font-size: 14px; font-weight: 700; }
+.hev { display: flex; align-items: baseline; gap: 8px; margin-top: 8px; font-size: 16px; }
+.hev .hd { flex: none; width: 92px; font-weight: 700; color: var(--accent-ink); font-size: 14px; }
+.hev .ht { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hev .hm { flex: none; color: var(--muted); font-size: 14px; }
+.homecard .sub { margin-top: 6px; }
+.homecard .hcard-h + .sub { margin-top: 0; }

@@ -93,7 +93,7 @@ async function boot() {
   $('#who').textContent = S.me.name;
   await loadLists();
   await loadDislikes();
-  S.tab = store.get('tab', 'home');
+  S.tab = 'home'; // always open on Home (the last-used tab is no longer restored)
   S.cur.shop = store.get('curShop', null);
   S.cur.todo = store.get('curTodo', null);
   showTab(S.tab);
@@ -716,18 +716,21 @@ function editTodo(id) {
 const WATER_PERIODS = [['morning', 'Morning'], ['afternoon', 'Afternoon'], ['evening', 'Evening']];
 const periodNow = () => { const h = new Date().getHours(); return h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'; };
 function showHome() {
-  view.innerHTML = '<div id="homeWater"></div><div id="homeTodo"></div>';
+  view.innerHTML = '<div id="homeWater"></div><div id="homeCal"></div><div id="homeTodo"></div>';
   renderHome();
   refreshHome();
 }
 async function refreshHome() {
   if (S.tab !== 'home') return;
-  const [w, counts] = await Promise.all([
-    api(`/water?day=${todayStr()}`).catch(() => null),
+  const today = todayStr();
+  const [w, counts, ev] = await Promise.all([
+    api(`/water?day=${today}`).catch(() => null),
     Promise.all(S.lists.todo.map((l) => api(`/todos/${l.id}`).then((d) => d.items).catch(() => []))),
+    api(`/events?from=${today}&to=${shiftDay(today, 14)}`).catch(() => null),
   ]);
   if (S.tab !== 'home') return;
   if (w) S.water = w;
+  if (ev) S.homeEvents = ev.events;
   const open = counts.flat().filter((t) => !t.done);
   S.todoOpen = { open: open.length, overdue: open.filter((t) => t.due && t.due < todayStr()).length };
   renderHome();
@@ -740,30 +743,38 @@ function waterRow(u) {
   const total = WATER_PERIODS.reduce((a, [p]) => a + (t[p] || 0), 0);
   const me = u.id === S.me.id;
   const streak = w.streaks[u.id] || 0;
-  return `<div class="wperson ${me ? 'me' : ''}">
-    <div class="whead"><b>${esc(u.name)}</b><span class="wtot ${total >= goal ? 'hit' : ''}">${total} / ${goal} oz${total >= goal ? ' ✓' : ''}</span></div>
-    <div class="wbars">${WATER_PERIODS.map(([p, label]) => {
-      const oz = t[p] || 0;
-      const pct = Math.min(100, Math.round((oz / per) * 100));
-      return `<div class="wcol ${me && p === periodNow() ? 'now' : ''}"><div class="wbar"><i style="width:${pct}%"></i></div><span>${label}</span><small>${oz}/${Math.round(per)}</small></div>`;
-    }).join('')}</div>
-    ${streak ? `<div class="wstreak">🔥 ${streak} day${streak > 1 ? 's' : ''} in a row</div>` : ''}
-  </div>`;
+  const segs = WATER_PERIODS.map(([p, label]) => {
+    const oz = t[p] || 0;
+    const pct = Math.min(100, Math.round((oz / per) * 100));
+    return `<div class="wbar ${me && p === periodNow() ? 'now' : ''}" title="${label}: ${oz}/${Math.round(per)} oz"><i style="width:${pct}%"></i></div>`;
+  }).join('');
+  return `<div class="wline ${me ? 'me' : ''}"><b class="wn">${esc(u.name)}</b><div class="wsegs">${segs}</div>
+    <span class="wtot ${total >= goal ? 'hit' : ''}">${total}/${goal}${total >= goal ? ' ✓' : ''}</span>${streak ? `<span class="wstreak" title="${streak} day streak">🔥${streak}</span>` : ''}</div>`;
+}
+function homeCalCard() {
+  const ev = S.homeEvents;
+  const today = todayStr();
+  const tomorrow = shiftDay(today, 1);
+  const dayLabel = (d) => d <= today ? 'Today' : d === tomorrow ? 'Tomorrow' : parseYmd(d).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  const body = !ev ? '<div class="sub">Loading…</div>'
+    : !ev.length ? '<div class="sub">Nothing in the next 2 weeks</div>'
+    : ev.slice(0, 5).map((e) => `<div class="hev"><span class="hd">${esc(dayLabel(e.date))}</span><span class="ht">${esc(e.title)}</span><span class="hm">${e.start_time ? esc(fmtTime(e.start_time)) : ''}</span></div>`).join('') + (ev.length > 5 ? `<div class="sub">+${ev.length - 5} more</div>` : '');
+  return `<button class="wcard homecard" data-a="openCal"><div class="hcard-h"><b>📅 Coming up</b><span class="chev">›</span></div>${body}</button>`;
 }
 function renderHome() {
   const wEl = $('#homeWater');
   if (!wEl) return;
-  if (!S.water) { wEl.innerHTML = '<div class="wcard"><div class="section-h">Water</div><div class="empty small">Loading…</div></div>'; }
+  if (!S.water) { wEl.innerHTML = '<div class="wcard"><div class="hcard-h"><b>💧 Water</b></div><div class="sub">Loading…</div></div>'; }
   else {
     const people = [...S.users].sort((a, b) => (b.id === S.me.id) - (a.id === S.me.id));
     const winIdx = WATER_PERIODS.findIndex(([p]) => p === periodNow());
-    const hours = ['7–12', '12–5', '5–10'][winIdx];
-    wEl.innerHTML = `<div class="wcard"><div class="section-h">Water · ${WATER_PERIODS[winIdx][1]} (${hours})</div>
-      ${people.map(waterRow).join('')}
-      <div class="wbtns"><button class="btn primary wplus" data-a="drink">＋ 8 oz</button><button class="btn" data-a="undrink">Undo</button></div></div>`;
+    wEl.innerHTML = `<div class="wcard"><div class="hcard-h"><div><b>💧 Water</b> <span class="sub" style="white-space:nowrap">${WATER_PERIODS[winIdx][1]}</span></div>
+      <div class="wbtns"><button class="btn primary wplus" data-a="drink" aria-label="Add 8 ounces">＋ 8 oz</button><button class="btn wundo" data-a="undrink" aria-label="Undo last drink">↶</button></div></div>
+      ${people.map(waterRow).join('')}</div>`;
   }
+  $('#homeCal').innerHTML = homeCalCard();
   const t = S.todoOpen;
-  $('#homeTodo').innerHTML = `<button class="wcard todocard" data-a="openTodo"><div><b>✅ To-Do</b><div class="sub">${t ? (t.open ? `${t.open} open${t.overdue ? ` · ${t.overdue} overdue` : ''}` : 'All clear ✨') : 'Loading…'}</div></div><span class="chev">›</span></button>`;
+  $('#homeTodo').innerHTML = `<button class="wcard homecard" data-a="openTodo"><div class="hcard-h"><div><b>✅ To-Do</b> <span class="sub">${t ? (t.open ? `${t.open} open${t.overdue ? ` · ${t.overdue} overdue` : ''}` : 'All clear ✨') : 'Loading…'}</span></div><span class="chev">›</span></div></button>`;
 }
 
 // ---------- calendar ----------
@@ -1379,6 +1390,7 @@ const A = {
     await refreshHome();
   }),
   openTodo: () => showTab('todo'),
+  openCal: () => showTab('calendar'),
   saveWaterGoal: () => run(async () => {
     const g = parseInt($('#w_goal').value, 10);
     if (!(g >= 16 && g <= 300)) { toast('Goal must be 16 to 300 oz'); return; }
