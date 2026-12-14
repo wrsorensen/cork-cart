@@ -1,7 +1,9 @@
 // Cork & Cart - Cloudflare Worker API (v0.1.0)
 // Static frontend is served from /public by the assets binding; this Worker only handles /api/*.
 
-const VERSION = '1.4.1';
+import { buildPushPayload } from '@block65/webcrypto-web-push';
+
+const VERSION = '1.5.0';
 const MAX_USERS = 2;
 const enc = new TextEncoder();
 
@@ -1370,6 +1372,170 @@ route('PUT', '/api/water/goal', async ({ env, user, body }) => {
   return { ok: true, goal_oz: g };
 });
 
+// ---------- push notifications ----------
+// VAPID keys are made once, on first use, and kept server-side in the settings table (only the public half ever goes to the browser).
+const b64u = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+async function getSetting(env, key) {
+  return (await env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(key).first())?.value ?? null;
+}
+const setSetting = (env, key, value) =>
+  env.DB.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind(key, value).run();
+async function vapidKeys(env) {
+  const have = await getSetting(env, 'vapid_keys');
+  if (have) return JSON.parse(have);
+  const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const keys = {
+    publicKey: b64u(await crypto.subtle.exportKey('raw', kp.publicKey)),
+    privateKey: (await crypto.subtle.exportKey('jwk', kp.privateKey)).d,
+  };
+  await env.DB.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('vapid_keys', ?)").bind(JSON.stringify(keys)).run();
+  return JSON.parse(await getSetting(env, 'vapid_keys')); // re-read so two simultaneous first calls agree
+}
+
+const DEFAULT_PREFS = { events: true, nudges: true, quiet: true, qs: '22:00', qe: '07:00' };
+async function getPrefs(env, userId) {
+  try {
+    const raw = await getSetting(env, `notif:${userId}`);
+    return { ...DEFAULT_PREFS, ...(raw ? JSON.parse(raw) : {}) };
+  } catch {
+    return { ...DEFAULT_PREFS };
+  }
+}
+const isTz = (tz) => {
+  try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); return typeof tz === 'string' && tz.length < 60; } catch { return false; }
+};
+// Wall-clock date + minutes-since-midnight in a time zone.
+function localParts(tz, ms) {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat('en-CA', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+      .formatToParts(new Date(ms)).map((x) => [x.type, x.value])
+  );
+  return { date: `${p.year}-${p.month}-${p.day}`, min: Number(p.hour) * 60 + Number(p.minute) };
+}
+const toMin = (hhmm) => { const [h, m] = String(hhmm).split(':').map(Number); return h * 60 + m; };
+function inQuiet(prefs, min) {
+  if (!prefs.quiet) return false;
+  const a = toMin(prefs.qs), b = toMin(prefs.qe);
+  if (a === b) return false;
+  return a > b ? min >= a || min < b : min >= a && min < b;
+}
+const fmt12 = (hhmm) => { const [h, m] = hhmm.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
+
+// Send one push to one device. Gone devices (404/410) are forgotten. The phone's service worker always shows a notification (iPhone requires that).
+async function sendPush(env, sub, message) {
+  const keys = await vapidKeys(env);
+  const origin = (await getSetting(env, 'push_origin')) || 'https://localhost';
+  const payload = await buildPushPayload(
+    { data: JSON.stringify(message), options: { ttl: 3600, urgency: 'high' } },
+    { endpoint: sub.endpoint, expirationTime: null, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+    { subject: origin, publicKey: keys.publicKey, privateKey: keys.privateKey }
+  );
+  // PUSH_TEST_SINK is only ever set on a developer machine (.dev.vars); it lets tests catch the encrypted push instead of a real phone.
+  const res = env.PUSH_TEST_SINK
+    ? await fetch(env.PUSH_TEST_SINK, { method: 'POST', headers: { ...payload.headers, 'x-endpoint': sub.endpoint }, body: payload.body })
+    : await fetch(sub.endpoint, payload);
+  if (res.status === 404 || res.status === 410) {
+    await env.DB.prepare('DELETE FROM push_subs WHERE id=?').bind(sub.id).run();
+    return false;
+  }
+  if (!res.ok) console.error('push failed', res.status, (await res.text().catch(() => '')).slice(0, 200));
+  return res.ok;
+}
+async function pushToUser(env, userId, message) {
+  const subs = (await env.DB.prepare('SELECT * FROM push_subs WHERE user_id=?').bind(userId).all()).results;
+  let sent = 0;
+  for (const s of subs) if (await sendPush(env, s, message).catch((e) => (console.error(e), false))) sent++;
+  return sent;
+}
+async function userTz(env, userId) {
+  return (await env.DB.prepare('SELECT tz FROM push_subs WHERE user_id=? ORDER BY updated_at DESC LIMIT 1').bind(userId).first())?.tz || 'America/Chicago';
+}
+
+route('GET', '/api/push/key', async ({ env }) => ({ publicKey: (await vapidKeys(env)).publicKey }));
+route('GET', '/api/push/prefs', async ({ env, user }) => ({
+  prefs: await getPrefs(env, user.id),
+  devices: (await env.DB.prepare('SELECT COUNT(*) n FROM push_subs WHERE user_id=?').bind(user.id).first()).n,
+}));
+route('PUT', '/api/push/prefs', async ({ env, user, body }) => {
+  const next = await getPrefs(env, user.id);
+  for (const k of ['events', 'nudges', 'quiet']) if (typeof body[k] === 'boolean') next[k] = body[k];
+  for (const k of ['qs', 'qe']) if (isTime(body[k])) next[k] = body[k];
+  await setSetting(env, `notif:${user.id}`, JSON.stringify(next));
+  return { prefs: next };
+});
+route('POST', '/api/push/subscribe', async ({ env, url, user, body }) => {
+  const s = body.subscription || {};
+  const endpoint = typeof s.endpoint === 'string' ? s.endpoint : '';
+  if (!/^https:\/\//.test(endpoint) || endpoint.length > 1000 || !s.keys?.p256dh || !s.keys?.auth) throw new HttpError(400, 'Bad subscription');
+  const tz = isTz(body.tz) ? body.tz : 'America/Chicago';
+  const t = now();
+  await env.DB.prepare(
+    `INSERT INTO push_subs (user_id, endpoint, p256dh, auth, tz, created_at, updated_at) VALUES (?,?,?,?,?,?,?)
+     ON CONFLICT(endpoint) DO UPDATE SET user_id=excluded.user_id, p256dh=excluded.p256dh, auth=excluded.auth, tz=excluded.tz, updated_at=excluded.updated_at`
+  ).bind(user.id, endpoint, str(s.keys.p256dh, 200), str(s.keys.auth, 100), tz, t, t).run();
+  await setSetting(env, 'push_origin', url.origin);
+  return { ok: true };
+});
+route('POST', '/api/push/unsubscribe', async ({ env, user, body }) => {
+  await env.DB.prepare('DELETE FROM push_subs WHERE endpoint=? AND user_id=?').bind(String(body.endpoint || ''), user.id).run();
+  return { ok: true };
+});
+route('POST', '/api/push/test', async ({ env, user }) => {
+  const sent = await pushToUser(env, user.id, { title: 'Cork & Cart', body: 'Notifications are working 🍷', url: '/', tag: 'test' });
+  return { sent };
+});
+// Manual nudge: ping the other person. Respects their nudge setting and quiet hours; at most one per 20 minutes per person.
+route('POST', '/api/nudge', async ({ env, user, body }) => {
+  const to = Number(body.to);
+  if (!Number.isInteger(to) || to === user.id) throw new HttpError(400, 'Pick the other person');
+  const target = await env.DB.prepare('SELECT id, name FROM users WHERE id=?').bind(to).first();
+  if (!target) throw new HttpError(404, 'Not found');
+  const key = `nudge:${user.id}:${to}`;
+  const last = Number(await getSetting(env, key)) || 0;
+  if (now() - last < 20 * 60 * 1000) return { sent: 0, reason: 'recent' };
+  const prefs = await getPrefs(env, to);
+  if (!prefs.nudges) return { sent: 0, reason: 'off' };
+  const devices = (await env.DB.prepare('SELECT COUNT(*) n FROM push_subs WHERE user_id=?').bind(to).first()).n;
+  if (!devices) return { sent: 0, reason: 'nodevice' };
+  if (inQuiet(prefs, localParts(await userTz(env, to), now()).min)) return { sent: 0, reason: 'quiet' };
+  const sent = await pushToUser(env, to, { title: `${user.name} nudged you`, body: 'Time for some water 💧', url: '/', tag: 'nudge-water' });
+  if (sent) await setSetting(env, key, String(now()));
+  return { sent, reason: sent ? null : 'failed' };
+});
+
+// Runs every 5 minutes from the cron trigger. Timed events: 1 hour before. All-day events: 8 AM that day.
+// Anything that falls in quiet hours waits until quiet hours end (a timed event is skipped if it has already started by then).
+async function runReminders(env, atMs = now()) {
+  const users = (await env.DB.prepare('SELECT DISTINCT user_id FROM push_subs').all()).results;
+  await env.DB.prepare('DELETE FROM reminders_sent WHERE sent_at < ?').bind(atMs - 3 * 86400000).run();
+  let sent = 0;
+  for (const { user_id } of users) {
+    const prefs = await getPrefs(env, user_id);
+    if (!prefs.events) continue;
+    const here = localParts(await userTz(env, user_id), atMs);
+    if (inQuiet(prefs, here.min)) continue;
+    const evs = (await env.DB.prepare('SELECT * FROM events WHERE date IN (?, ?)').bind(here.date, addDays(here.date, 1)).all()).results;
+    for (const e of evs) {
+      const dayOffset = e.date === here.date ? 0 : 1440;
+      let due = false, body;
+      if (e.start_time) {
+        const start = dayOffset + toMin(e.start_time);
+        due = here.min >= start - 60 && here.min < start;
+        body = `Starts at ${fmt12(e.start_time)}`;
+      } else {
+        due = dayOffset === 0 && here.min >= 8 * 60;
+        body = 'Today';
+      }
+      if (!due) continue;
+      const rkey = `${e.id}|${e.date}|${e.start_time || 'allday'}`;
+      const claim = await env.DB.prepare('INSERT OR IGNORE INTO reminders_sent (user_id, rkey, sent_at) VALUES (?,?,?)').bind(user_id, rkey, atMs).run();
+      if (!claim.meta.changes) continue;
+      sent += await pushToUser(env, user_id, { title: e.title, body, url: '/#calendar', tag: `ev-${e.id}` });
+    }
+  }
+  return sent;
+}
+
 // --- wines ---
 route('GET', '/api/wines', async ({ env }) => ({ wines: await loadWines(env) }));
 
@@ -1459,6 +1625,9 @@ route('GET', '/api/photo/:id', async ({ env, params }) => {
 
 // ---------- entry ----------
 export default {
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil(runReminders(env, controller.scheduledTime).catch((e) => console.error(e)));
+  },
   async fetch(request, env) {
     const url = new URL(request.url);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);

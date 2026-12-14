@@ -97,6 +97,7 @@ async function boot() {
   S.cur.shop = store.get('curShop', null);
   S.cur.todo = store.get('curTodo', null);
   showTab(S.tab);
+  if (location.hash === '#calendar') { history.replaceState(null, '', '/'); showTab('calendar'); } // opened from an event reminder
   if (S.pendingShare) { // opened from the phone's Share menu
     const sp = S.pendingShare;
     S.pendingShare = null;
@@ -208,6 +209,8 @@ async function profileSheet() {
     <div class="section-h">Water goal</div>
     <p class="drafts">Your daily goal in ounces (a third each for morning, afternoon and evening). Alysha can see it.</p>
     <div class="addbar"><input id="w_goal" type="number" inputmode="numeric" min="16" max="300" step="8" value="${waterGoal}" aria-label="Daily water goal in ounces"><button class="tbtn" data-a="saveWaterGoal">Save</button></div>
+    <div class="section-h">Notifications</div>
+    <div id="np">Loading…</div>
     <details class="calsub"><summary>Subscribe to calendar</summary>
       <p class="drafts">Shows your Cork &amp; Cart events in Google or iPhone Calendar (view only; edit them here). Keep this link private.</p>
       <input id="cal_url" type="text" readonly value="${esc(calUrl)}" aria-label="Calendar link">
@@ -220,6 +223,51 @@ async function profileSheet() {
     <button class="tbtn" data-a="checkSearch">Check web search</button><div id="ws_result" class="drafts"></div>
     <p class="drafts" style="margin-top:18px">Icons: Google Noto Emoji. Borrowed product pictures: Open Food Facts (CC BY-SA).</p>
     <div class="actions"><button class="btn danger" data-a="logout">Sign out</button></div>`);
+  renderNotifPanel();
+}
+
+// ---------- notifications ----------
+const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isStandalone = () => window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+const tzName = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return ''; } };
+const b64uToBytes = (b) => Uint8Array.from(atob(b.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (b.length % 4)) % 4)), (c) => c.charCodeAt(0));
+async function currentPushSub() {
+  if (!pushSupported()) return null;
+  const reg = await navigator.serviceWorker.ready;
+  return await reg.pushManager.getSubscription();
+}
+async function sendSubToServer(sub) {
+  await api('/push/subscribe', { method: 'POST', body: { subscription: sub.toJSON(), tz: tzName() } });
+}
+async function renderNotifPanel() {
+  const el = $('#np');
+  if (!el) return;
+  const { prefs } = await api('/push/prefs').catch(() => ({ prefs: null }));
+  if (!prefs || !$('#np')) return;
+  let top;
+  if (!pushSupported()) {
+    top = isIOS() && !isStandalone()
+      ? `<p class="drafts">On iPhone, notifications only work from the Home Screen app. Open the Share menu in Safari, tap <b>Add to Home Screen</b>, then open Cork &amp; Cart from that icon and come back here.</p>`
+      : `<p class="drafts">This browser can't do notifications.</p>`;
+  } else if (Notification.permission === 'denied') {
+    top = `<p class="drafts">Notifications are blocked for this app. Turn them on in your phone's settings for Cork &amp; Cart, then come back.</p>`;
+  } else {
+    const sub = await currentPushSub().catch(() => null);
+    if (sub && Notification.permission === 'granted') {
+      sendSubToServer(sub).catch(() => {}); // keeps this phone's time zone and owner current
+      top = `<p class="drafts">✓ Notifications are on for this phone.</p>
+        <div class="addbar"><button class="tbtn" data-a="pushTest">Send me a test</button><button class="tbtn" data-a="pushOff">Turn off on this phone</button></div>`;
+    } else {
+      top = `<p class="drafts">Get event reminders and nudges on this phone.</p><button class="btn primary" data-a="pushOn">Turn on notifications</button>`;
+    }
+  }
+  const chk = (k, label) => `<label class="nrow"><input type="checkbox" data-a="prefToggle" data-k="${k}" ${prefs[k] ? 'checked' : ''}><span>${label}</span></label>`;
+  el.innerHTML = `${top}
+    ${chk('events', 'Event reminders <span class="drafts">(1 hour before; 8 AM for all-day)</span>')}
+    ${chk('nudges', 'Nudges from ' + esc(S.users.filter((u) => u.id !== S.me.id).map((u) => u.name).join(', ') || 'the other person'))}
+    ${chk('quiet', 'Quiet hours')}
+    <div class="addbar nq" ${prefs.quiet ? '' : 'hidden'}><input id="q_s" type="time" value="${prefs.qs}" aria-label="Quiet hours start"><span>to</span><input id="q_e" type="time" value="${prefs.qe}" aria-label="Quiet hours end"><button class="tbtn" data-a="saveQuiet">Save</button></div>`;
 }
 
 // ---------- list chips (shared by shop + todo) ----------
@@ -749,7 +797,7 @@ function waterRow(u) {
     return `<div class="wbar ${me && p === periodNow() ? 'now' : ''}" title="${label}: ${oz}/${Math.round(per)} oz"><i style="width:${pct}%"></i></div>`;
   }).join('');
   return `<div class="wline ${me ? 'me' : ''}"><b class="wn">${esc(u.name)}</b><div class="wsegs">${segs}</div>
-    <span class="wtot ${total >= goal ? 'hit' : ''}">${total}/${goal}${total >= goal ? ' ✓' : ''}</span>${streak ? `<span class="wstreak" title="${streak} day streak">🔥${streak}</span>` : ''}</div>`;
+    <span class="wtot ${total >= goal ? 'hit' : ''}">${total}/${goal}${total >= goal ? ' ✓' : ''}</span>${streak ? `<span class="wstreak" title="${streak} day streak">🔥${streak}</span>` : ''}${me ? '' : `<button class="wnudge" data-a="nudge" data-id="${u.id}" aria-label="Nudge ${esc(u.name)} to drink water">👋</button>`}</div>`;
 }
 function homeCalCard() {
   const ev = S.homeEvents;
@@ -1431,6 +1479,46 @@ const A = {
     const link = ($('#r_src')?.value || '').trim();
     eventSheet({ title: title ? `Cook: ${title}` : '', date: todayStr(), notes: link }, { overlay: true });
   },
+  nudge: (el) => run(async () => {
+    const to = Number(el.dataset.id);
+    const r = await api('/nudge', { method: 'POST', body: { to } });
+    const n = userName(to);
+    toast(r.sent ? `Nudged ${n} 💧`
+      : r.reason === 'recent' ? `You just nudged ${n}`
+      : r.reason === 'quiet' ? `${n} is in quiet hours`
+      : r.reason === 'off' ? `${n} has nudges turned off`
+      : r.reason === 'nodevice' ? `${n} hasn't turned on notifications yet`
+      : 'Could not send');
+  }),
+  pushOn: () => run(async () => {
+    if (!pushSupported()) return toast('Not supported here');
+    const perm = await Notification.requestPermission(); // must come straight from the tap
+    if (perm !== 'granted') { await renderNotifPanel(); return toast('Notifications not allowed'); }
+    const reg = await navigator.serviceWorker.ready;
+    const key = (await api('/push/key')).publicKey;
+    const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uToBytes(key) }));
+    await sendSubToServer(sub);
+    await renderNotifPanel();
+    toast('Notifications on');
+  }),
+  pushOff: () => run(async () => {
+    const sub = await currentPushSub();
+    if (sub) { await api('/push/unsubscribe', { method: 'POST', body: { endpoint: sub.endpoint } }); await sub.unsubscribe(); }
+    await renderNotifPanel();
+    toast('Notifications off on this phone');
+  }),
+  pushTest: () => run(async () => {
+    const r = await api('/push/test', { method: 'POST', body: {} });
+    toast(r.sent ? 'Test sent' : 'Could not send. Try turning it off and on.');
+  }),
+  prefToggle: (el) => run(async () => {
+    await api('/push/prefs', { method: 'PUT', body: { [el.dataset.k]: el.checked } });
+    if (el.dataset.k === 'quiet') $('#np .nq').hidden = !el.checked;
+  }),
+  saveQuiet: () => run(async () => {
+    await api('/push/prefs', { method: 'PUT', body: { qs: $('#q_s').value, qe: $('#q_e').value } });
+    toast('Quiet hours saved');
+  }),
   copyCalLink: () => run(async () => {
     const url = $('#cal_url').value;
     try { await navigator.clipboard.writeText(url); toast('Link copied'); } catch { $('#cal_url').select(); toast('Press and hold to copy'); }
@@ -1527,7 +1615,10 @@ setInterval(() => {
 }, 6000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S.me && !sheetOpen()) refresh(); });
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+  navigator.serviceWorker.addEventListener('message', (e) => { if (S.me && e.data?.openUrl?.includes('#calendar')) showTab('calendar'); });
+}
 (() => { // opened from the phone's Share menu (Android): /?title=&text=&url=
   const sp = new URLSearchParams(location.search);
   if (sp.has('url') || sp.has('text') || sp.has('title')) {

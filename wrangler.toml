@@ -17,6 +17,9 @@ migrations_dir = "migrations"
 binding = "PHOTOS"
 bucket_name = "cork-cart-photos"
 
+[triggers]
+crons = ["*/5 * * * *"]   # event reminders (push)
+
 [vars]
 ANTHROPIC_MODEL = "claude-haiku-5-5"
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.5.0 — Notifications
+- Push notifications sent straight from our own Worker (no third-party service). Needs the Worker's cron trigger (every 5 minutes, set in `wrangler.toml`).
+- Event reminders: 1 hour before a timed event, 8 AM that day for all-day events. A reminder that lands in quiet hours waits until quiet hours end (skipped if the event has already started). Editing an event's time sends a fresh reminder.
+- Manual nudge: a 👋 button on the other person's row in the Home water card. One nudge per person per 20 minutes; respects their switch and quiet hours.
+- Profile → Notifications: "Turn on notifications" for this phone (must be tapped), switches for event reminders / nudges / quiet hours (default 10 PM–7 AM), "Send me a test".
+- iPhone: only works from the Home Screen app (iOS 16.4+).
+- Migration 0014 (push_subs, reminders_sent). VAPID keys are created on first use and stored in the settings table. New dependency: `@block65/webcrypto-web-push` (MIT).
+
 ## v1.4.1 — Cleaner Home
 - Water card is compact: one slim row per person (three slim bars, total, streak) with +8 oz and Undo in the card header.
 - New "Coming up" card: events in the next 14 days (up to 5, tap to open Calendar).

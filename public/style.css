@@ -448,3 +448,11 @@ a.glink { width: 100%; margin: 6px 0 4px; }
 .hev .hm { flex: none; color: var(--muted); font-size: 14px; }
 .homecard .sub { margin-top: 6px; }
 .homecard .hcard-h + .sub { margin-top: 0; }
+
+/* nudge + notification settings */
+.wnudge { flex: none; min-height: 40px; min-width: 40px; padding: 0; border: 0; border-radius: 12px; background: var(--line); font-size: 20px; cursor: pointer; }
+.nrow { display: flex; align-items: center; gap: 12px; min-height: 48px; font-size: 17px; }
+.nrow input { width: 24px; height: 24px; flex: none; }
+.nq { align-items: center; }
+.nq input[type=time] { flex: 1; min-width: 0; font-size: 17px; }
+.nrow input { accent-color: var(--accent-ink); }
