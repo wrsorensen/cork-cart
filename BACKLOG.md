@@ -3,6 +3,7 @@
 Current version: v1.5.0. Items are in rough priority order; Will decides what is built next.
 
 ## Decided direction, waiting its turn
+0. **TOMORROW — "Alysha grabs Will's lunch every morning" (Will's note, details not yet given).** Needs configuring; likely a recurring morning reminder to Alysha (needs repeating events or a fixed daily push). Ask Will: what time, which days, a reminder to her, to him, or both?
 1. ~~Colour cartoon-style shopping icons~~ — DONE in v0.1.8 (Google Noto Emoji, 121 icons). Windows set has no extra emoji, so no gap-filling needed. Closest-match stand-ins: toothpaste (toothbrush), spray cleaner (sponge), tissue/paper towel (roll), chips (popcorn), jar (honey pot).
 2. ~~Shopping add-from-photo~~ — DONE in v0.1.10: one product per photo, short name, photo kept on the item (photo icon on the row). Handwritten-list reading was REMOVED on purpose (the app replaces handwritten lists).
 3. **Calendar + Home screen (next, planned as v1.3.0)**
