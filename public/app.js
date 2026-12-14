@@ -266,6 +266,7 @@ async function renderNotifPanel() {
   el.innerHTML = `${top}
     ${chk('events', 'Event reminders <span class="drafts">(1 hour before; 8 AM for all-day)</span>')}
     ${chk('nudges', 'Nudges from ' + esc(S.users.filter((u) => u.id !== S.me.id).map((u) => u.name).join(', ') || 'the other person'))}
+    ${chk('messages', 'Chat messages')}
     ${chk('quiet', 'Quiet hours')}
     <div class="addbar nq" ${prefs.quiet ? '' : 'hidden'}><input id="q_s" type="time" value="${prefs.qs}" aria-label="Quiet hours start"><span>to</span><input id="q_e" type="time" value="${prefs.qe}" aria-label="Quiet hours end"><button class="tbtn" data-a="saveQuiet">Save</button></div>`;
 }
@@ -764,19 +765,40 @@ function editTodo(id) {
 const WATER_PERIODS = [['morning', 'Morning'], ['afternoon', 'Afternoon'], ['evening', 'Evening']];
 const periodNow = () => { const h = new Date().getHours(); return h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'; };
 function showHome() {
-  view.innerHTML = '<div id="homeWater"></div><div id="homeCal"></div><div id="homeTodo"></div>';
+  view.innerHTML = `<div id="homeWater"></div>
+    <div class="wcard chatcard"><button class="hcard-h chat-h" data-a="openChat" aria-label="Open chat history"><b>💬 Chat</b><span class="chev">›</span></button>
+      <div id="chatList"></div>
+      <div id="chatEmoji" class="emrow" hidden>${CHAT_EMOJI.map((m) => `<button type="button" data-a="chatEmoji" data-e="${m}">${m}</button>`).join('')}</div>
+      <form class="chatbar" data-a="chatSend"><button type="button" class="ibtn" data-a="chatEmojiToggle" aria-label="Emoji">😊</button>
+        <input id="chatIn" type="text" maxlength="500" placeholder="Message…" autocomplete="off" enterkeyhint="send" aria-label="Message"><button class="btn primary chatsend">Send</button></form></div>
+    <div id="homeCal"></div><div id="homeTodo"></div>`;
   renderHome();
   refreshHome();
+}
+const CHAT_EMOJI = ['😀','😂','😍','😘','👍','🙏','🎉','🍷','🍕','🏠','🛒','❤️'];
+const chatTime = (ms) => new Date(ms).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+const chatDay = (ms) => { const d = new Date(ms); const t = todayStr(); const k = ymd(d); return k === t ? 'Today' : k === shiftDay(t, -1) ? 'Yesterday' : d.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' }); };
+function chatRow(m, del) {
+  const mine = m.user_id === S.me.id;
+  return `<div class="cmsg ${mine ? 'me' : ''}"><div class="cb"><span class="cn">${esc(userName(m.user_id))}:</span> ${esc(m.body)}</div><span class="ct">${chatTime(m.created_at)}</span>${del && mine ? `<button class="ibtn cdel" data-a="chatDel" data-id="${m.id}" aria-label="Delete message">${ICON.close}</button>` : ''}</div>`;
+}
+function renderChat() {
+  const el = $('#chatList');
+  if (!el) return;
+  const m = S.chat;
+  el.innerHTML = !m ? '<div class="sub">Loading…</div>' : !m.length ? '<div class="sub">No messages yet. Say hi 👋</div>' : m.slice(-3).map((x) => chatRow(x, false)).join('');
 }
 async function refreshHome() {
   if (S.tab !== 'home') return;
   const today = todayStr();
-  const [w, counts, ev] = await Promise.all([
+  const [w, counts, ev, chat] = await Promise.all([
     api(`/water?day=${today}`).catch(() => null),
     Promise.all(S.lists.todo.map((l) => api(`/todos/${l.id}`).then((d) => d.items).catch(() => []))),
     api(`/events?from=${today}&to=${shiftDay(today, 14)}`).catch(() => null),
+    api('/chat').catch(() => null),
   ]);
   if (S.tab !== 'home') return;
+  if (chat) { S.chat = chat.messages; renderChat(); }
   if (w) S.water = w;
   if (ev) S.homeEvents = ev.events;
   const open = counts.flat().filter((t) => !t.done);
@@ -812,6 +834,7 @@ function homeCalCard() {
 function renderHome() {
   const wEl = $('#homeWater');
   if (!wEl) return;
+  renderChat();
   if (!S.water) { wEl.innerHTML = '<div class="wcard"><div class="hcard-h"><b>💧 Water</b></div><div class="sub">Loading…</div></div>'; }
   else {
     const people = [...S.users].sort((a, b) => (b.id === S.me.id) - (a.id === S.me.id));
@@ -1479,6 +1502,26 @@ const A = {
     const link = ($('#r_src')?.value || '').trim();
     eventSheet({ title: title ? `Cook: ${title}` : '', date: todayStr(), notes: link }, { overlay: true });
   },
+  chatSend: (el, e) => { e.preventDefault(); return run(async () => {
+    const input = $('#chatIn'); const text = input.value.trim(); if (!text) return;
+    input.value = ''; $('#chatEmoji').hidden = true;
+    try { await api('/chat', { method: 'POST', body: { body: text } }); }
+    catch (err) { input.value = text; throw err; }
+    S.chat = (await api('/chat')).messages; renderChat();
+  }); },
+  chatEmojiToggle: () => { const r = $('#chatEmoji'); r.hidden = !r.hidden; },
+  chatEmoji: (el) => { const i = $('#chatIn'); i.value += el.dataset.e; i.focus(); },
+  openChat: () => run(async () => {
+    S.chat = (await api('/chat')).messages;
+    const rows = []; let last = '';
+    for (const m of S.chat) { const d = chatDay(m.created_at); if (d !== last) { rows.push(`<div class="section-h">${esc(d)}</div>`); last = d; } rows.push(chatRow(m, true)); }
+    openSheet(`<div class="sheetbar"><button class="ibtn" data-a="closeSheet" aria-label="Close">${ICON.close}</button></div>
+      <h2>Chat</h2><p class="drafts">Messages are kept for 7 days.</p>${rows.join('') || '<p class="drafts">No messages yet.</p>'}`);
+  }),
+  chatDel: (el) => run(async () => {
+    await api(`/chat/${el.dataset.id}`, { method: 'DELETE' });
+    el.closest('.cmsg').remove(); S.chat = S.chat.filter((m) => m.id !== Number(el.dataset.id)); renderChat();
+  }),
   nudge: (el) => run(async () => {
     const to = Number(el.dataset.id);
     const r = await api('/nudge', { method: 'POST', body: { to } });

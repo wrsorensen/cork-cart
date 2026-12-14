@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.6.0 — Chat
+- New Chat card on Home: last 3 messages, a text box, Send, and an emoji row (😊). Tap the header for the full history sheet (delete your own messages there).
+- Push notification to the other person on every message (new "Chat messages" switch in Profile → Notifications; quiet hours respected).
+- Text only, 500 characters per message. Messages older than 7 days are removed automatically by the 5-minute cron job.
+- Migration 0015 (chat_messages).
+
 ## v1.5.0 — Notifications
 - Push notifications sent straight from our own Worker (no third-party service). Needs the Worker's cron trigger (every 5 minutes, set in `wrangler.toml`).
 - Event reminders: 1 hour before a timed event, 8 AM that day for all-day events. A reminder that lands in quiet hours waits until quiet hours end (skipped if the event has already started). Editing an event's time sends a fresh reminder.

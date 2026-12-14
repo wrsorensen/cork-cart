@@ -3,7 +3,7 @@
 
 import { buildPushPayload } from '@block65/webcrypto-web-push';
 
-const VERSION = '1.5.0';
+const VERSION = '1.6.0';
 const MAX_USERS = 2;
 const enc = new TextEncoder();
 
@@ -1392,7 +1392,7 @@ async function vapidKeys(env) {
   return JSON.parse(await getSetting(env, 'vapid_keys')); // re-read so two simultaneous first calls agree
 }
 
-const DEFAULT_PREFS = { events: true, nudges: true, quiet: true, qs: '22:00', qe: '07:00' };
+const DEFAULT_PREFS = { events: true, nudges: true, messages: true, quiet: true, qs: '22:00', qe: '07:00' };
 async function getPrefs(env, userId) {
   try {
     const raw = await getSetting(env, `notif:${userId}`);
@@ -1458,7 +1458,7 @@ route('GET', '/api/push/prefs', async ({ env, user }) => ({
 }));
 route('PUT', '/api/push/prefs', async ({ env, user, body }) => {
   const next = await getPrefs(env, user.id);
-  for (const k of ['events', 'nudges', 'quiet']) if (typeof body[k] === 'boolean') next[k] = body[k];
+  for (const k of ['events', 'nudges', 'messages', 'quiet']) if (typeof body[k] === 'boolean') next[k] = body[k];
   for (const k of ['qs', 'qe']) if (isTime(body[k])) next[k] = body[k];
   await setSetting(env, `notif:${user.id}`, JSON.stringify(next));
   return { prefs: next };
@@ -1535,6 +1535,34 @@ async function runReminders(env, atMs = now()) {
   }
   return sent;
 }
+
+// --- chat (small shared feed, 7 days) ---
+const CHAT_DAYS = 7;
+route('GET', '/api/chat', async ({ env }) => {
+  const since = now() - CHAT_DAYS * 86400000;
+  const rows = (await env.DB.prepare('SELECT id, user_id, body, created_at FROM chat_messages WHERE created_at >= ? ORDER BY id DESC LIMIT 300').bind(since).all()).results;
+  return { messages: rows.reverse() };
+});
+route('POST', '/api/chat', async ({ env, user, body }) => {
+  const text = str(body.body, 500);
+  if (!text) throw new HttpError(400, 'Message is empty');
+  const t = now();
+  const r = await env.DB.prepare('INSERT INTO chat_messages (user_id, body, created_at) VALUES (?,?,?)').bind(user.id, text, t).run();
+  // push to the other person (their Messages switch and quiet hours apply); never blocks or fails the send
+  const others = (await env.DB.prepare('SELECT id FROM users WHERE id != ?').bind(user.id).all()).results;
+  for (const o of others) {
+    try {
+      const prefs = await getPrefs(env, o.id);
+      if (!prefs.messages || inQuiet(prefs, localParts(await userTz(env, o.id), t).min)) continue;
+      await pushToUser(env, o.id, { title: user.name, body: text.length > 120 ? text.slice(0, 117) + '…' : text, url: '/', tag: 'chat' });
+    } catch (e) { console.error(e); }
+  }
+  return { id: r.meta.last_row_id, created_at: t };
+});
+route('DELETE', '/api/chat/:id', async ({ env, user, params }) => {
+  await env.DB.prepare('DELETE FROM chat_messages WHERE id=? AND user_id=?').bind(params.id, user.id).run();
+  return { ok: true };
+});
 
 // --- wines ---
 route('GET', '/api/wines', async ({ env }) => ({ wines: await loadWines(env) }));
@@ -1627,6 +1655,7 @@ route('GET', '/api/photo/:id', async ({ env, params }) => {
 export default {
   async scheduled(controller, env, ctx) {
     ctx.waitUntil(runReminders(env, controller.scheduledTime).catch((e) => console.error(e)));
+    ctx.waitUntil(env.DB.prepare('DELETE FROM chat_messages WHERE created_at < ?').bind(controller.scheduledTime - CHAT_DAYS * 86400000).run().catch((e) => console.error(e)));
   },
   async fetch(request, env) {
     const url = new URL(request.url);
