@@ -1,7 +1,7 @@
 // Cork & Cart - Cloudflare Worker API (v0.1.0)
 // Static frontend is served from /public by the assets binding; this Worker only handles /api/*.
 
-const VERSION = '1.3.2';
+const VERSION = '1.4.0';
 const MAX_USERS = 2;
 const enc = new TextEncoder();
 
@@ -1313,6 +1313,62 @@ route('GET', '/api/cal/:file', async ({ env, params }) => {
     headers: { 'content-type': 'text/calendar; charset=utf-8', 'cache-control': 'private, max-age=300' },
   });
 }, { public: true });
+
+// --- water ---
+const WATER_PERIODS = ['morning', 'afternoon', 'evening'];
+const WATER_DEFAULT_GOAL = 96;
+async function waterGoals(env) {
+  const rows = (await env.DB.prepare("SELECT key, value FROM settings WHERE key LIKE 'water_goal:%'").all()).results;
+  const users = (await env.DB.prepare('SELECT id FROM users').all()).results;
+  const goals = {};
+  for (const u of users) goals[u.id] = WATER_DEFAULT_GOAL;
+  for (const r of rows) {
+    const id = Number(r.key.split(':')[1]);
+    const g = parseInt(r.value, 10);
+    if (id in goals && g >= 16 && g <= 300) goals[id] = g;
+  }
+  return goals;
+}
+route('GET', '/api/water', async ({ env, url }) => {
+  const day = url.searchParams.get('day');
+  if (!isDate(day)) throw new HttpError(400, 'day required');
+  const goals = await waterGoals(env);
+  const totals = {};
+  for (const id of Object.keys(goals)) totals[id] = { morning: 0, afternoon: 0, evening: 0 };
+  const rows = (await env.DB.prepare('SELECT user_id, period, SUM(oz) oz FROM water_log WHERE day=? GROUP BY user_id, period').bind(day).all()).results;
+  for (const r of rows) if (totals[r.user_id] && WATER_PERIODS.includes(r.period)) totals[r.user_id][r.period] = r.oz;
+  // streak = consecutive days at or above that person's goal (today counts once it is hit; otherwise count back from yesterday)
+  const from = addDays(day, -90);
+  const perDay = (await env.DB.prepare('SELECT user_id, day, SUM(oz) oz FROM water_log WHERE day>=? AND day<=? GROUP BY user_id, day').bind(from, day).all()).results;
+  const streaks = {};
+  for (const id of Object.keys(goals)) {
+    const hit = new Set(perDay.filter((r) => r.user_id === Number(id) && r.oz >= goals[id]).map((r) => r.day));
+    let cur = hit.has(day) ? day : addDays(day, -1);
+    let n = 0;
+    while (hit.has(cur) && n < 90) { n++; cur = addDays(cur, -1); }
+    streaks[id] = n;
+  }
+  return { goals, totals, streaks };
+});
+route('POST', '/api/water', async ({ env, user, body }) => {
+  const oz = Number(body.oz);
+  if (!Number.isInteger(oz) || oz < 1 || oz > 64) throw new HttpError(400, 'Bad amount');
+  if (!isDate(body.day) || !WATER_PERIODS.includes(body.period)) throw new HttpError(400, 'Bad day or period');
+  await env.DB.prepare('INSERT INTO water_log (user_id, oz, day, period, logged_at) VALUES (?,?,?,?,?)').bind(user.id, oz, body.day, body.period, now()).run();
+  return { ok: true };
+});
+route('DELETE', '/api/water/last', async ({ env, user, url }) => {
+  const day = url.searchParams.get('day');
+  if (!isDate(day)) throw new HttpError(400, 'day required');
+  const r = await env.DB.prepare('DELETE FROM water_log WHERE id=(SELECT id FROM water_log WHERE user_id=? AND day=? ORDER BY id DESC LIMIT 1)').bind(user.id, day).run();
+  return { ok: true, removed: r.meta.changes };
+});
+route('PUT', '/api/water/goal', async ({ env, user, body }) => {
+  const g = Number(body.goal_oz);
+  if (!Number.isInteger(g) || g < 16 || g > 300) throw new HttpError(400, 'Goal must be 16 to 300 oz');
+  await env.DB.prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(`water_goal:${user.id}`, String(g)).run();
+  return { ok: true, goal_oz: g };
+});
 
 // --- wines ---
 route('GET', '/api/wines', async ({ env }) => ({ wines: await loadWines(env) }));

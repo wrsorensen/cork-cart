@@ -9,6 +9,7 @@ const S = {
   items: [], todos: [], wines: [],
   todoFilter: 'all',
   calY: null, calM: null, calSel: null, events: [],
+  water: null, todoOpen: null,
   wineSeg: 'tried', wineFilter: 'all', wineQ: '',
   recipes: [], recQ: '', recStar: false, recTags: [], tagTried: false, pendingShare: null, dislikes: [], found: [],
 };
@@ -92,7 +93,7 @@ async function boot() {
   $('#who').textContent = S.me.name;
   await loadLists();
   await loadDislikes();
-  S.tab = store.get('tab', 'shop');
+  S.tab = store.get('tab', 'home');
   S.cur.shop = store.get('curShop', null);
   S.cur.todo = store.get('curTodo', null);
   showTab(S.tab);
@@ -180,12 +181,12 @@ function dislikedBy(text) {
 function showTab(t) {
   S.tab = t;
   store.set('tab', t);
-  document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
-  ({ shop: showShop, recipes: showRecipes, todo: showTodo, wine: showWine, calendar: showCalendar })[t]();
+  document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === (t === 'todo' ? 'home' : t))); // To-Do opens from Home
+  ({ home: showHome, shop: showShop, recipes: showRecipes, todo: showTodo, wine: showWine, calendar: showCalendar })[t]();
   window.scrollTo(0, 0);
 }
 async function refresh() {
-  ({ shop: refreshShop, recipes: refreshRecipes, todo: refreshTodo, wine: refreshWine, calendar: refreshCalendar })[S.tab]?.();
+  ({ home: refreshHome, shop: refreshShop, recipes: refreshRecipes, todo: refreshTodo, wine: refreshWine, calendar: refreshCalendar })[S.tab]?.();
 }
 
 
@@ -193,6 +194,7 @@ async function refresh() {
 async function profileSheet() {
   await loadDislikes();
   const calUrl = (await api('/calendar/link').catch(() => ({ url: '' }))).url;
+  const waterGoal = (await api(`/water?day=${todayStr()}`).catch(() => null))?.goals?.[S.me.id] || 96;
   const mine = S.dislikes.filter((d) => d.user_id === S.me.id);
   const others = S.users.filter((u) => u.id !== S.me.id).map((u) => ({ name: u.name, items: S.dislikes.filter((d) => d.user_id === u.id).map((d) => d.item) }));
   openSheet(`<div class="sheetbar"><button class="ibtn" data-a="closeSheet" aria-label="Close">${ICON.close}</button></div>
@@ -203,6 +205,9 @@ async function profileSheet() {
     <form class="addbar" data-a="addNo"><input id="nl_new" type="text" placeholder="e.g. sour cream" maxlength="40" autocomplete="off"><button class="ibtn ok" aria-label="Add to my no list">${ICON.plus}</button></form>
     <div id="nl_list">${mine.length ? mine.map((d) => `<div class="nlrow"><span>${esc(d.item)}</span><button class="ibtn" data-a="delNo" data-id="${d.id}" aria-label="Remove ${esc(d.item)}">${ICON.close}</button></div>`).join('') : '<p class="drafts">Nothing yet.</p>'}</div>
     ${others.map((o) => `<div class="section-h">${esc(o.name)}'s no list</div><p class="drafts">${o.items.length ? esc(o.items.join(', ')) : 'Nothing yet.'}</p>`).join('')}
+    <div class="section-h">Water goal</div>
+    <p class="drafts">Your daily goal in ounces (a third each for morning, afternoon and evening). Alysha can see it.</p>
+    <div class="addbar"><input id="w_goal" type="number" inputmode="numeric" min="16" max="300" step="8" value="${waterGoal}" aria-label="Daily water goal in ounces"><button class="tbtn" data-a="saveWaterGoal">Save</button></div>
     <details class="calsub"><summary>Subscribe to calendar</summary>
       <p class="drafts">Shows your Cork &amp; Cart events in Google or iPhone Calendar (view only; edit them here). Keep this link private.</p>
       <input id="cal_url" type="text" readonly value="${esc(calUrl)}" aria-label="Calendar link">
@@ -705,6 +710,60 @@ function editTodo(id) {
     <label class="f">Repeat</label>
     <select id="e_repeat">${[['', 'Never'], [1, 'Daily'], [7, 'Weekly'], [14, 'Every 2 weeks'], [30, 'Monthly']].map(([v, l]) => `<option value="${v}" ${String(t.repeat_days || '') === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select>
     <div class="actions"><button class="btn danger" data-a="delTodo" data-id="${id}">Delete</button><button class="btn primary" data-a="saveTodo" data-id="${id}">Save</button></div>`);
+}
+
+// ---------- home (water + to-do card) ----------
+const WATER_PERIODS = [['morning', 'Morning'], ['afternoon', 'Afternoon'], ['evening', 'Evening']];
+const periodNow = () => { const h = new Date().getHours(); return h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'; };
+function showHome() {
+  view.innerHTML = '<div id="homeWater"></div><div id="homeTodo"></div>';
+  renderHome();
+  refreshHome();
+}
+async function refreshHome() {
+  if (S.tab !== 'home') return;
+  const [w, counts] = await Promise.all([
+    api(`/water?day=${todayStr()}`).catch(() => null),
+    Promise.all(S.lists.todo.map((l) => api(`/todos/${l.id}`).then((d) => d.items).catch(() => []))),
+  ]);
+  if (S.tab !== 'home') return;
+  if (w) S.water = w;
+  const open = counts.flat().filter((t) => !t.done);
+  S.todoOpen = { open: open.length, overdue: open.filter((t) => t.due && t.due < todayStr()).length };
+  renderHome();
+}
+function waterRow(u) {
+  const w = S.water;
+  const goal = w.goals[u.id] || 96;
+  const per = goal / 3;
+  const t = w.totals[u.id] || {};
+  const total = WATER_PERIODS.reduce((a, [p]) => a + (t[p] || 0), 0);
+  const me = u.id === S.me.id;
+  const streak = w.streaks[u.id] || 0;
+  return `<div class="wperson ${me ? 'me' : ''}">
+    <div class="whead"><b>${esc(u.name)}</b><span class="wtot ${total >= goal ? 'hit' : ''}">${total} / ${goal} oz${total >= goal ? ' ✓' : ''}</span></div>
+    <div class="wbars">${WATER_PERIODS.map(([p, label]) => {
+      const oz = t[p] || 0;
+      const pct = Math.min(100, Math.round((oz / per) * 100));
+      return `<div class="wcol ${me && p === periodNow() ? 'now' : ''}"><div class="wbar"><i style="width:${pct}%"></i></div><span>${label}</span><small>${oz}/${Math.round(per)}</small></div>`;
+    }).join('')}</div>
+    ${streak ? `<div class="wstreak">🔥 ${streak} day${streak > 1 ? 's' : ''} in a row</div>` : ''}
+  </div>`;
+}
+function renderHome() {
+  const wEl = $('#homeWater');
+  if (!wEl) return;
+  if (!S.water) { wEl.innerHTML = '<div class="wcard"><div class="section-h">Water</div><div class="empty small">Loading…</div></div>'; }
+  else {
+    const people = [...S.users].sort((a, b) => (b.id === S.me.id) - (a.id === S.me.id));
+    const winIdx = WATER_PERIODS.findIndex(([p]) => p === periodNow());
+    const hours = ['7–12', '12–5', '5–10'][winIdx];
+    wEl.innerHTML = `<div class="wcard"><div class="section-h">Water · ${WATER_PERIODS[winIdx][1]} (${hours})</div>
+      ${people.map(waterRow).join('')}
+      <div class="wbtns"><button class="btn primary wplus" data-a="drink">＋ 8 oz</button><button class="btn" data-a="undrink">Undo</button></div></div>`;
+  }
+  const t = S.todoOpen;
+  $('#homeTodo').innerHTML = `<button class="wcard todocard" data-a="openTodo"><div><b>✅ To-Do</b><div class="sub">${t ? (t.open ? `${t.open} open${t.overdue ? ` · ${t.overdue} overdue` : ''}` : 'All clear ✨') : 'Loading…'}</div></div><span class="chev">›</span></button>`;
 }
 
 // ---------- calendar ----------
@@ -1310,6 +1369,22 @@ const A = {
   delShop: (el) => run(async () => { await api(`/shop/${el.dataset.id}`, { method: 'DELETE' }); closeSheet(); await refreshShop(); }),
   clearChecked: () => run(async () => { await api(`/lists/${S.cur.shop}/clear-checked`, { method: 'POST', body: {} }); await refreshShop(); toast('Cart cleared'); }),
 
+  drink: () => run(async () => {
+    await api('/water', { method: 'POST', body: { oz: 8, day: todayStr(), period: periodNow() } });
+    await refreshHome();
+  }),
+  undrink: () => run(async () => {
+    const r = await api(`/water/last?day=${todayStr()}`, { method: 'DELETE' });
+    if (!r.removed) toast('Nothing to undo today');
+    await refreshHome();
+  }),
+  openTodo: () => showTab('todo'),
+  saveWaterGoal: () => run(async () => {
+    const g = parseInt($('#w_goal').value, 10);
+    if (!(g >= 16 && g <= 300)) { toast('Goal must be 16 to 300 oz'); return; }
+    await api('/water/goal', { method: 'PUT', body: { goal_oz: g } });
+    S.water = null; toast('Water goal saved');
+  }),
   calPrev: () => { const d = new Date(S.calY, S.calM - 1, 1); S.calY = d.getFullYear(); S.calM = d.getMonth(); renderCalendar(); refreshCalendar(); },
   calNext: () => { const d = new Date(S.calY, S.calM + 1, 1); S.calY = d.getFullYear(); S.calM = d.getMonth(); renderCalendar(); refreshCalendar(); },
   calDay: (el) => {

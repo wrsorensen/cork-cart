@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.4.0 — Home + water tracker
+- New Home tab (first in the footer) replaces To-Do in the footer; To-Do is now a card on Home that opens the full list.
+- Water tracker: +8 oz tap, Undo, three periods (7–12, 12–5, 5–10), each person has their own daily goal (default 96 oz, edit in Profile), both people see both, streak of days at goal.
+- Migration 0013 (water_log table; goals live in the settings table).
+
 ## v1.3.2 — Polish
 - Recipe sheet: calendar icon in the top bar (next to the star) replaces the "Add to calendar" text line.
 - Header: small cork icon next to "Cork & Cart".
