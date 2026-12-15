@@ -1,6 +1,6 @@
 # Cork & Cart backlog (not in the current build)
 
-Current version: v1.6.1. Items are in rough priority order; Will decides what is built next.
+Current version: v1.6.2. Items are in rough priority order; Will decides what is built next.
 
 ## Decided direction, waiting its turn
 0. **Profile/settings cleanup (Will, Dec 15):** "it all kinda runs together." Group into clear collapsible sections (also covers the No-list-as-its-own-section item). Proposal below in chat; not built.

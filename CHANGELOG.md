@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.6.2 — Profile cleanup
+- Profile is now five tappable rows (Notifications, Water goal, My no list, Calendar link, Tools), each with an icon and a one-line summary. One opens at a time; it always starts collapsed. Sign out stays at the bottom.
+- No functional changes, no migration.
+
 ## v1.6.1 — Water is one running total
 - The day is one total (goal 96). The three bars fill in order from that total, so extra after a full section rolls into the next one. Going past the goal keeps counting.
 - Tap your own total (e.g. 40/96) to fix it any time of day: −8, +8, or type the exact number.

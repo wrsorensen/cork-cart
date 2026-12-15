@@ -198,30 +198,28 @@ async function profileSheet() {
   const waterGoal = (await api(`/water?day=${todayStr()}`).catch(() => null))?.goals?.[S.me.id] || 96;
   const mine = S.dislikes.filter((d) => d.user_id === S.me.id);
   const others = S.users.filter((u) => u.id !== S.me.id).map((u) => ({ name: u.name, items: S.dislikes.filter((d) => d.user_id === u.id).map((d) => d.item) }));
+  const open = S.profOpen || null;
+  const sec = (id, icon, title, summary, body) => `<button class="prow ${open === id ? 'open' : ''}" data-a="profSec" data-s="${id}" aria-expanded="${open === id}"><span class="pi">${icon}</span><span class="pt"><b>${title}</b><span class="ps" id="ps_${id}">${summary}</span></span><span class="chev">›</span></button><div class="pbody" id="pb_${id}" ${open === id ? '' : 'hidden'}>${body}</div>`;
   openSheet(`<div class="sheetbar"><button class="ibtn" data-a="closeSheet" aria-label="Close">${ICON.close}</button></div>
     <h2>${esc(S.me.name)}</h2>
     <p class="drafts">Cork &amp; Cart v${esc(S.version)}${S.scanConfigured ? '' : ' · photo reading not configured'}</p>
-    <div class="section-h">My no list</div>
-    <p class="drafts">Things you don't want in meals. Recipes will warn you, and you can ask for a swap.</p>
-    <form class="addbar" data-a="addNo"><input id="nl_new" type="text" placeholder="e.g. sour cream" maxlength="40" autocomplete="off"><button class="ibtn ok" aria-label="Add to my no list">${ICON.plus}</button></form>
-    <div id="nl_list">${mine.length ? mine.map((d) => `<div class="nlrow"><span>${esc(d.item)}</span><button class="ibtn" data-a="delNo" data-id="${d.id}" aria-label="Remove ${esc(d.item)}">${ICON.close}</button></div>`).join('') : '<p class="drafts">Nothing yet.</p>'}</div>
-    ${others.map((o) => `<div class="section-h">${esc(o.name)}'s no list</div><p class="drafts">${o.items.length ? esc(o.items.join(', ')) : 'Nothing yet.'}</p>`).join('')}
-    <div class="section-h">Water goal</div>
-    <p class="drafts">Your daily goal in ounces (a third each for morning, afternoon and evening). Alysha can see it.</p>
-    <div class="addbar"><input id="w_goal" type="number" inputmode="numeric" min="16" max="300" step="8" value="${waterGoal}" aria-label="Daily water goal in ounces"><button class="tbtn" data-a="saveWaterGoal">Save</button></div>
-    <div class="section-h">Notifications</div>
-    <div id="np">Loading…</div>
-    <details class="calsub"><summary>Subscribe to calendar</summary>
-      <p class="drafts">Shows your Cork &amp; Cart events in Google or iPhone Calendar (view only; edit them here). Keep this link private.</p>
+    <div class="psecs">
+    ${sec('notif', '🔔', 'Notifications', 'Checking…', '<div id="np">Loading…</div>')}
+    ${sec('water', '💧', 'Water goal', `${waterGoal} oz a day`, `<p class="drafts">Your daily goal in ounces. The bars split it into thirds, and the other person can see it.</p>
+      <div class="addbar"><input id="w_goal" type="number" inputmode="numeric" min="16" max="300" step="8" value="${waterGoal}" aria-label="Daily water goal in ounces"><button class="tbtn" data-a="saveWaterGoal">Save</button></div>`)}
+    ${sec('nolist', '🚫', 'My no list', mine.length ? `${mine.length} item${mine.length === 1 ? '' : 's'}` : 'Nothing yet', `<p class="drafts">Things you don't want in meals. Recipes will warn you, and you can ask for a swap.</p>
+      <form class="addbar" data-a="addNo"><input id="nl_new" type="text" placeholder="e.g. sour cream" maxlength="40" autocomplete="off"><button class="ibtn ok" aria-label="Add to my no list">${ICON.plus}</button></form>
+      <div id="nl_list">${mine.length ? mine.map((d) => `<div class="nlrow"><span>${esc(d.item)}</span><button class="ibtn" data-a="delNo" data-id="${d.id}" aria-label="Remove ${esc(d.item)}">${ICON.close}</button></div>`).join('') : '<p class="drafts">Nothing yet.</p>'}</div>
+      ${others.map((o) => `<div class="section-h">${esc(o.name)}'s no list</div><p class="drafts">${o.items.length ? esc(o.items.join(', ')) : 'Nothing yet.'}</p>`).join('')}`)}
+    ${sec('cal', '📅', 'Calendar link', 'Show events in Google or iPhone Calendar', `<p class="drafts">Shows your Cork &amp; Cart events in Google or iPhone Calendar (view only; edit them here). Keep this link private.</p>
       <input id="cal_url" type="text" readonly value="${esc(calUrl)}" aria-label="Calendar link">
       <button class="tbtn" data-a="copyCalLink">Copy link</button>
       <a class="tbtn" id="cal_web" href="${esc(calUrl.replace(/^https?:/, 'webcal:'))}">iPhone: tap to subscribe</a>
       <p class="drafts"><b>Google:</b> on a computer, calendar.google.com → Other calendars (+) → From URL → paste. It then appears on your phone too. It can take hours to refresh.</p>
-      <button class="tbtn" data-a="resetCalLink">Make a new link</button>
-    </details>
-    <div class="section-h">Tools</div>
-    <button class="tbtn" data-a="checkSearch">Check web search</button><div id="ws_result" class="drafts"></div>
-    <p class="drafts" style="margin-top:18px">Icons: Google Noto Emoji. Borrowed product pictures: Open Food Facts (CC BY-SA).</p>
+      <button class="tbtn" data-a="resetCalLink">Make a new link</button>`)}
+    ${sec('tools', '🛠', 'Tools', 'Check web search', `<button class="tbtn" data-a="checkSearch">Check web search</button><div id="ws_result" class="drafts"></div>
+      <p class="drafts" style="margin-top:14px">Icons: Google Noto Emoji. Borrowed product pictures: Open Food Facts (CC BY-SA).</p>`)}
+    </div>
     <div class="actions"><button class="btn danger" data-a="logout">Sign out</button></div>`);
   renderNotifPanel();
 }
@@ -245,17 +243,20 @@ async function renderNotifPanel() {
   if (!el) return;
   const { prefs } = await api('/push/prefs').catch(() => ({ prefs: null }));
   if (!prefs || !$('#np')) return;
-  let top;
+  let top, sum = 'Off on this phone';
   if (!pushSupported()) {
     top = isIOS() && !isStandalone()
       ? `<p class="drafts">On iPhone, notifications only work from the Home Screen app. Open the Share menu in Safari, tap <b>Add to Home Screen</b>, then open Cork &amp; Cart from that icon and come back here.</p>`
       : `<p class="drafts">This browser can't do notifications.</p>`;
+    sum = isIOS() && !isStandalone() ? 'Add to Home Screen first' : 'Not supported here';
   } else if (Notification.permission === 'denied') {
+    sum = 'Blocked in phone settings';
     top = `<p class="drafts">Notifications are blocked for this app. Turn them on in your phone's settings for Cork &amp; Cart, then come back.</p>`;
   } else {
     const sub = await currentPushSub().catch(() => null);
     if (sub && Notification.permission === 'granted') {
       sendSubToServer(sub).catch(() => {}); // keeps this phone's time zone and owner current
+      sum = 'On for this phone';
       top = `<p class="drafts">✓ Notifications are on for this phone.</p>
         <div class="addbar"><button class="tbtn" data-a="pushTest">Send me a test</button><button class="tbtn" data-a="pushOff">Turn off on this phone</button></div>`;
     } else {
@@ -263,6 +264,7 @@ async function renderNotifPanel() {
     }
   }
   const chk = (k, label) => `<label class="nrow"><input type="checkbox" data-a="prefToggle" data-k="${k}" ${prefs[k] ? 'checked' : ''}><span>${label}</span></label>`;
+  const ps = $('#ps_notif'); if (ps) ps.textContent = sum;
   el.innerHTML = `${top}
     ${chk('events', 'Event reminders <span class="drafts">(1 hour before; 8 AM for all-day)</span>')}
     ${chk('nudges', 'Nudges from ' + esc(S.users.filter((u) => u.id !== S.me.id).map((u) => u.name).join(', ') || 'the other person'))}
@@ -1386,7 +1388,7 @@ const A = {
   authLogin: () => showAuth('login'),
   authSetup: () => showAuth('setup'),
   pickUser, doLogin, doSetup,
-  settings: () => run(profileSheet),
+  settings: () => { S.profOpen = null; return run(profileSheet); },
   addNo: (el, e) => { e.preventDefault(); return run(async () => {
     const input = $('#nl_new'); const item = input.value.trim(); if (!item) return;
     await api('/dislikes', { method: 'POST', body: { item } });
@@ -1501,7 +1503,7 @@ const A = {
     const g = parseInt($('#w_goal').value, 10);
     if (!(g >= 16 && g <= 300)) { toast('Goal must be 16 to 300 oz'); return; }
     await api('/water/goal', { method: 'PUT', body: { goal_oz: g } });
-    S.water = null; toast('Water goal saved');
+    S.water = null; const pw = $('#ps_water'); if (pw) pw.textContent = `${g} oz a day`; toast('Water goal saved');
   }),
   calPrev: () => { const d = new Date(S.calY, S.calM - 1, 1); S.calY = d.getFullYear(); S.calM = d.getMonth(); renderCalendar(); refreshCalendar(); },
   calNext: () => { const d = new Date(S.calY, S.calM + 1, 1); S.calY = d.getFullYear(); S.calM = d.getMonth(); renderCalendar(); refreshCalendar(); },
@@ -1557,6 +1559,13 @@ const A = {
     await api(`/chat/${el.dataset.id}`, { method: 'DELETE' });
     el.closest('.cmsg').remove(); S.chat = S.chat.filter((m) => m.id !== Number(el.dataset.id)); renderChat();
   }),
+  profSec: (el) => {
+    const id = el.dataset.s;
+    const wasOpen = S.profOpen === id;
+    S.profOpen = wasOpen ? null : id;
+    document.querySelectorAll('.prow').forEach((r) => { const o = r.dataset.s === S.profOpen; r.classList.toggle('open', o); r.setAttribute('aria-expanded', o); });
+    document.querySelectorAll('.pbody').forEach((b) => { b.hidden = b.id !== 'pb_' + S.profOpen; });
+  },
   nudge: (el) => run(async () => {
     const to = Number(el.dataset.id);
     const r = await api('/nudge', { method: 'POST', body: { to } });

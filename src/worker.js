@@ -3,7 +3,7 @@
 
 import { buildPushPayload } from '@block65/webcrypto-web-push';
 
-const VERSION = '1.6.1';
+const VERSION = '1.6.2';
 const MAX_USERS = 2;
 const enc = new TextEncoder();
 
