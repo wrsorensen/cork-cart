@@ -3,6 +3,7 @@
 Current version: v1.6.1. Items are in rough priority order; Will decides what is built next.
 
 ## Decided direction, waiting its turn
+0. **Profile/settings cleanup (Will, Dec 15):** "it all kinda runs together." Group into clear collapsible sections (also covers the No-list-as-its-own-section item). Proposal below in chat; not built.
 0. **TO DISCUSS (Will's notes, Dec 15): (a) clean up the Home dashboard; (b) a small water item (his words: "simple wa... wasterling") where tapping the droplet icon opens a water intake screen; (c) a nudge for to-do items.** Details not yet agreed.
 0. **TOMORROW — "Alysha grabs Will's lunch every morning" (Will's note, details not yet given).** Needs configuring; likely a recurring morning reminder to Alysha (needs repeating events or a fixed daily push). Ask Will: what time, which days, a reminder to her, to him, or both?
 1. ~~Colour cartoon-style shopping icons~~ — DONE in v0.1.8 (Google Noto Emoji, 121 icons). Windows set has no extra emoji, so no gap-filling needed. Closest-match stand-ins: toothpaste (toothbrush), spray cleaner (sponge), tissue/paper towel (roll), chips (popcorn), jar (honey pot).
