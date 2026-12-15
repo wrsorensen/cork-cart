@@ -5,7 +5,6 @@ Current version: v1.6.2. Items are in rough priority order; Will decides what is
 ## Decided direction, waiting its turn
 0. **Profile/settings cleanup (Will, Dec 15):** "it all kinda runs together." Group into clear collapsible sections (also covers the No-list-as-its-own-section item). Proposal below in chat; not built.
 0. **TO DISCUSS (Will's notes, Dec 15): (a) clean up the Home dashboard; (b) a small water item (his words: "simple wa... wasterling") where tapping the droplet icon opens a water intake screen; (c) a nudge for to-do items.** Details not yet agreed.
-0. **TOMORROW — "Alysha grabs Will's lunch every morning" (Will's note, details not yet given).** Needs configuring; likely a recurring morning reminder to Alysha (needs repeating events or a fixed daily push). Ask Will: what time, which days, a reminder to her, to him, or both?
 1. ~~Colour cartoon-style shopping icons~~ — DONE in v0.1.8 (Google Noto Emoji, 121 icons). Windows set has no extra emoji, so no gap-filling needed. Closest-match stand-ins: toothpaste (toothbrush), spray cleaner (sponge), tissue/paper towel (roll), chips (popcorn), jar (honey pot).
 2. ~~Shopping add-from-photo~~ — DONE in v0.1.10: one product per photo, short name, photo kept on the item (photo icon on the row). Handwritten-list reading was REMOVED on purpose (the app replaces handwritten lists).
 3. **Calendar + Home screen (next, planned as v1.3.0)**
@@ -69,3 +68,6 @@ Current version: v1.6.2. Items are in rough priority order; Will decides what is
 - Commit the local test suite (Playwright scripts + the fake Claude / recipe-site / Open Food Facts servers) into a `tests/` folder with run instructions. Today the tests live outside the repo.
 - Scheduled backup/export (CSV or JSON) of records, plus a photo backup plan.
 - Optionally turn off Cloudflare preview URLs (`preview_urls = false` in `wrangler.toml`).
+
+## Deep backlog (only if asked)
+- **Lunch reminder:** Alysha grabs Will's lunch each morning. Will (Dec 15): not now; revisit only if Alysha brings it up. Needs time, days, and who gets it; likely needs repeating events or a daily push.
