@@ -495,8 +495,8 @@ a.glink { width: 100%; margin: 6px 0 4px; }
 .pbody[hidden] { display: none; }
 
 /* Home: vivid photo with frosted-glass cards (other tabs keep the stronger veil for long lists) */
-body[data-tab=home] { --veil: 30%; --veil-end: 62%; --glass: 88%; }
-@media (prefers-color-scheme: dark) { body[data-tab=home] { --veil: 22%; --veil-end: 55%; --glass: 84%; } }
+body[data-tab=home] { --veil: 30%; --veil-end: 62%; --glass: 65%; }
+@media (prefers-color-scheme: dark) { body[data-tab=home] { --veil: 22%; --veil-end: 55%; --glass: 65%; } }
 body[data-tab=home]::before { background-size: auto 112%; background-position: left top; } /* keeps the sleeping dog in view, above the tab bar */
 body[data-tab=home] .wcard {
   background: color-mix(in srgb, var(--card) var(--glass), transparent);
