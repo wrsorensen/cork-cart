@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.6.1 — Water is one running total
+- The day is one total (goal 96). The three bars fill in order from that total, so extra after a full section rolls into the next one. Going past the goal keeps counting.
+- Tap your own total (e.g. 40/96) to fix it any time of day: −8, +8, or type the exact number.
+- A thin tick on each bar shows where you "should be" by now (0 at 7 AM, a third by noon, two thirds by 5 PM, all by 10 PM).
+- No migration. Old entries keep their period internally; it is just no longer shown.
+
 ## v1.6.0 — Chat
 - New Chat card on Home: last 3 messages, a text box, Send, and an emoji row (😊). Tap the header for the full history sheet (delete your own messages there).
 - Push notification to the other person on every message (new "Chat messages" switch in Profile → Notifications; quiet hours respected).

@@ -1,6 +1,6 @@
 # Cork & Cart backlog (not in the current build)
 
-Current version: v1.6.0. Items are in rough priority order; Will decides what is built next.
+Current version: v1.6.1. Items are in rough priority order; Will decides what is built next.
 
 ## Decided direction, waiting its turn
 0. **TOMORROW — "Alysha grabs Will's lunch every morning" (Will's note, details not yet given).** Needs configuring; likely a recurring morning reminder to Alysha (needs repeating events or a fixed daily push). Ask Will: what time, which days, a reminder to her, to him, or both?

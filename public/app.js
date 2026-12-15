@@ -763,6 +763,15 @@ function editTodo(id) {
 
 // ---------- home (water + to-do card) ----------
 const WATER_PERIODS = [['morning', 'Morning'], ['afternoon', 'Afternoon'], ['evening', 'Evening']];
+// Where you "should be" right now as a fraction of the day's goal: 0 at 7 AM, 1/3 at noon, 2/3 at 5 PM, all of it by 10 PM.
+function paceFraction() {
+  const h = new Date().getHours() + new Date().getMinutes() / 60;
+  if (h <= 7) return 0;
+  if (h >= 22) return 1;
+  const stops = [[7, 0], [12, 1 / 3], [17, 2 / 3], [22, 1]];
+  for (let i = 1; i < stops.length; i++) if (h <= stops[i][0]) return stops[i - 1][1] + ((h - stops[i - 1][0]) / (stops[i][0] - stops[i - 1][0])) * (stops[i][1] - stops[i - 1][1]);
+  return 1;
+}
 const periodNow = () => { const h = new Date().getHours(); return h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'; };
 function showHome() {
   view.innerHTML = `<div id="homeWater"></div>
@@ -805,6 +814,13 @@ async function refreshHome() {
   S.todoOpen = { open: open.length, overdue: open.filter((t) => t.due && t.due < todayStr()).length };
   renderHome();
 }
+async function wAdjSave(total) {
+  await api('/water/total', { method: 'PUT', body: { day: todayStr(), total, period: periodNow() } });
+  S.wAdj = total;
+  const n = $('#wAdjN'); if (n) n.textContent = total;
+  const i = $('#wAdjIn'); if (i) i.value = total;
+  await refreshHome();
+}
 function waterRow(u) {
   const w = S.water;
   const goal = w.goals[u.id] || 96;
@@ -813,13 +829,16 @@ function waterRow(u) {
   const total = WATER_PERIODS.reduce((a, [p]) => a + (t[p] || 0), 0);
   const me = u.id === S.me.id;
   const streak = w.streaks[u.id] || 0;
-  const segs = WATER_PERIODS.map(([p, label]) => {
-    const oz = t[p] || 0;
+  // one running total fills the three segments in order; extra after a full segment rolls into the next
+  const pace = paceFraction();
+  const segs = WATER_PERIODS.map(([p, label], i) => {
+    const oz = Math.max(0, Math.min(per, total - i * per));
     const pct = Math.min(100, Math.round((oz / per) * 100));
-    return `<div class="wbar ${me && p === periodNow() ? 'now' : ''}" title="${label}: ${oz}/${Math.round(per)} oz"><i style="width:${pct}%"></i></div>`;
+    const inSeg = pace > i / 3 && pace <= (i + 1) / 3 ? Math.round(((pace * 3 - i) * 100)) : null;
+    return `<div class="wbar" title="${label}"><i style="width:${pct}%"></i>${inSeg !== null ? `<b class="wtick" style="left:${inSeg}%"></b>` : ''}</div>`;
   }).join('');
   return `<div class="wline ${me ? 'me' : ''}"><b class="wn">${esc(u.name)}</b><div class="wsegs">${segs}</div>
-    <span class="wtot ${total >= goal ? 'hit' : ''}">${total}/${goal}${total >= goal ? ' ✓' : ''}</span>${streak ? `<span class="wstreak" title="${streak} day streak">🔥${streak}</span>` : ''}${me ? '' : `<button class="wnudge" data-a="nudge" data-id="${u.id}" aria-label="Nudge ${esc(u.name)} to drink water">👋</button>`}</div>`;
+    ${me ? `<button class="wtot wtotb ${total >= goal ? 'hit' : ''}" data-a="waterAdjust" aria-label="Adjust my water total">${total}/${goal}${total >= goal ? ' ✓' : ''}</button>` : `<span class="wtot ${total >= goal ? 'hit' : ''}">${total}/${goal}${total >= goal ? ' ✓' : ''}</span>`}${streak ? `<span class="wstreak" title="${streak} day streak">🔥${streak}</span>` : ''}${me ? '' : `<button class="wnudge" data-a="nudge" data-id="${u.id}" aria-label="Nudge ${esc(u.name)} to drink water">👋</button>`}</div>`;
 }
 function homeCalCard() {
   const ev = S.homeEvents;
@@ -1454,6 +1473,22 @@ const A = {
   drink: () => run(async () => {
     await api('/water', { method: 'POST', body: { oz: 8, day: todayStr(), period: periodNow() } });
     await refreshHome();
+  }),
+  waterAdjust: () => run(async () => {
+    const tot = Object.values(S.water?.totals?.[S.me.id] || {}).reduce((a, b) => a + b, 0);
+    S.wAdj = tot;
+    openSheet(`<div class="sheetbar"><button class="ibtn" data-a="closeSheet" aria-label="Close">${ICON.close}</button></div>
+      <h2>My water today</h2><p class="drafts">One running total for the day. Fix it any time.</p>
+      <div class="wadj"><button class="btn" data-a="wAdjStep" data-d="-8" aria-label="Minus 8 ounces">− 8</button><div class="wbig"><span id="wAdjN">${tot}</span> oz</div><button class="btn primary" data-a="wAdjStep" data-d="8" aria-label="Plus 8 ounces">+ 8</button></div>
+      <label class="f">Or type the exact total</label>
+      <div class="addbar"><input id="wAdjIn" type="number" inputmode="numeric" min="0" max="500" value="${tot}"><button class="tbtn" data-a="wAdjSet">Set</button></div>
+      <div class="actions"><button class="btn" data-a="closeSheet">Done</button></div>`);
+  }),
+  wAdjStep: (el) => run(async () => { await wAdjSave(Math.max(0, S.wAdj + Number(el.dataset.d))); }),
+  wAdjSet: () => run(async () => {
+    const v = parseInt($('#wAdjIn').value, 10);
+    if (!(v >= 0 && v <= 500)) { toast('0 to 500 oz'); return; }
+    await wAdjSave(v);
   }),
   undrink: () => run(async () => {
     const r = await api(`/water/last?day=${todayStr()}`, { method: 'DELETE' });

@@ -463,7 +463,7 @@ a.glink { width: 100%; margin: 6px 0 4px; }
 .cmsg { display: flex; align-items: flex-start; gap: 8px; margin-top: 8px; font-size: 16px; }
 .cmsg .cb { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .cmsg .cn { font-weight: 700; color: var(--accent-ink); }
-.cmsg.me .cn { color: var(--ink); }
+.cmsg.me .cn { color: var(--fg); }
 .cmsg .ct { flex: none; font-size: 13px; color: var(--muted); padding-top: 3px; }
 .cdel { flex: none; min-height: 32px; min-width: 32px; }
 .emrow { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
@@ -472,3 +472,12 @@ a.glink { width: 100%; margin: 6px 0 4px; }
 .chatbar input { flex: 1; min-width: 0; font-size: 17px; }
 .chatsend { min-height: 44px; padding: 0 16px; }
 .chatbar .ibtn { font-size: 24px; flex: none; }
+
+/* water: pace tick + adjust sheet */
+.wbar { position: relative; overflow: visible; }
+.wtick { position: absolute; top: -4px; bottom: -4px; width: 3px; margin-left: -1px; background: var(--fg); box-shadow: 0 0 0 1px rgba(255,255,255,.85); border-radius: 2px; }
+.wtotb { background: none; border: 0; padding: 0; margin: 0; font: inherit; font-size: 15px; font-weight: 700; min-height: 44px; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 4px; color: var(--fg); }
+.wtotb.hit { color: var(--ok-ink); }
+.wadj { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 14px 0; }
+.wadj .btn { min-height: 56px; min-width: 88px; font-size: 20px; }
+.wbig { font-size: 34px; font-weight: 800; text-align: center; }

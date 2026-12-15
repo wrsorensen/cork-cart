@@ -3,7 +3,7 @@
 
 import { buildPushPayload } from '@block65/webcrypto-web-push';
 
-const VERSION = '1.6.0';
+const VERSION = '1.6.1';
 const MAX_USERS = 2;
 const enc = new TextEncoder();
 
@@ -1364,6 +1364,16 @@ route('DELETE', '/api/water/last', async ({ env, user, url }) => {
   if (!isDate(day)) throw new HttpError(400, 'day required');
   const r = await env.DB.prepare('DELETE FROM water_log WHERE id=(SELECT id FROM water_log WHERE user_id=? AND day=? ORDER BY id DESC LIMIT 1)').bind(user.id, day).run();
   return { ok: true, removed: r.meta.changes };
+});
+// Set my total for a day (fixes a count after the fact). The day is one running total, so this replaces my entries with a single one.
+route('PUT', '/api/water/total', async ({ env, user, body }) => {
+  const total = Number(body.total);
+  if (!Number.isInteger(total) || total < 0 || total > 500) throw new HttpError(400, 'Total must be 0 to 500 oz');
+  if (!isDate(body.day)) throw new HttpError(400, 'day required');
+  const stmts = [env.DB.prepare('DELETE FROM water_log WHERE user_id=? AND day=?').bind(user.id, body.day)];
+  if (total > 0) stmts.push(env.DB.prepare('INSERT INTO water_log (user_id, oz, day, period, logged_at) VALUES (?,?,?,?,?)').bind(user.id, total, body.day, WATER_PERIODS.includes(body.period) ? body.period : 'morning', now()));
+  await env.DB.batch(stmts);
+  return { ok: true, total };
 });
 route('PUT', '/api/water/goal', async ({ env, user, body }) => {
   const g = Number(body.goal_oz);
