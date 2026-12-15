@@ -181,6 +181,7 @@ function dislikedBy(text) {
 // ---------- tabs ----------
 function showTab(t) {
   S.tab = t;
+  document.body.dataset.tab = t; // lets the stylesheet treat Home (vivid photo, glass cards) differently from list screens
   store.set('tab', t);
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === (t === 'todo' ? 'home' : t))); // To-Do opens from Home
   ({ home: showHome, shop: showShop, recipes: showRecipes, todo: showTodo, wine: showWine, calendar: showCalendar })[t]();

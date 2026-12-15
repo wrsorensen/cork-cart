@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.6.3 — Vivid Home background
+- Home only: cards are frosted glass (about 88% opaque in light, 84% in dark, with a soft blur) and the photo veil is much lighter, so the vineyard shows through. The photo is nudged so the sleeping dog sits above the tab bar. Other tabs keep the stronger veil.
+- Muted text on Home cards is a bit darker in light mode to keep contrast. Measured: median about 14:1 light / 12:1 dark; lowest about 6.7:1 light / 5.3:1 dark.
+- No functional changes, no migration.
+
 ## v1.6.2 — Profile cleanup
 - Profile is now five tappable rows (Notifications, Water goal, My no list, Calendar link, Tools), each with an icon and a one-line summary. One opens at a time; it always starts collapsed. Sign out stays at the bottom.
 - No functional changes, no migration.

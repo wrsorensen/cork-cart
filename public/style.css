@@ -493,3 +493,15 @@ a.glink { width: 100%; margin: 6px 0 4px; }
 .prow.open .chev { transform: rotate(90deg); }
 .pbody { padding: 8px 2px 18px 2px; border-bottom: 1px solid var(--line); }
 .pbody[hidden] { display: none; }
+
+/* Home: vivid photo with frosted-glass cards (other tabs keep the stronger veil for long lists) */
+body[data-tab=home] { --veil: 30%; --veil-end: 62%; --glass: 88%; }
+@media (prefers-color-scheme: dark) { body[data-tab=home] { --veil: 22%; --veil-end: 55%; --glass: 84%; } }
+body[data-tab=home]::before { background-size: auto 112%; background-position: left top; } /* keeps the sleeping dog in view, above the tab bar */
+body[data-tab=home] .wcard {
+  background: color-mix(in srgb, var(--card) var(--glass), transparent);
+  -webkit-backdrop-filter: blur(10px) saturate(1.15); backdrop-filter: blur(10px) saturate(1.15);
+  border-color: color-mix(in srgb, var(--line) 70%, transparent);
+}
+body[data-tab=home] main#view { text-shadow: none; }
+@media (prefers-color-scheme: light) { body[data-tab=home] .wcard .sub, body[data-tab=home] .wcard .ct, body[data-tab=home] .wcard .hm, body[data-tab=home] .wcard .chev { color: #5c5053; } }
