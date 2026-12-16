@@ -58,6 +58,7 @@ function openSheet(html) {
   return root.querySelector('.sheet');
 }
 function closeSheet() {
+  S.chatOpen = false;
   const sh = document.querySelector('#sheetRoot .sheet');
   if (sh) {
     const keys = [];
@@ -110,6 +111,7 @@ async function boot() {
 function showAuth(mode) {
   $('#top').hidden = true;
   $('#tabs').hidden = true;
+  $('#fabs').hidden = true;
   closeSheet();
   mode ||= S.users.length === 0 ? 'setup' : 'login';
   if (mode === 'setup') {
@@ -181,7 +183,8 @@ function dislikedBy(text) {
 // ---------- tabs ----------
 function showTab(t) {
   S.tab = t;
-  document.body.dataset.tab = t; // lets the stylesheet treat Home (vivid photo, glass cards) differently from list screens
+  document.body.dataset.tab = t;
+  renderFabs(); // lets the stylesheet treat Home (vivid photo, glass cards) differently from list screens
   store.set('tab', t);
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === (t === 'todo' ? 'home' : t))); // To-Do opens from Home
   ({ home: showHome, shop: showShop, recipes: showRecipes, todo: showTodo, wine: showWine, calendar: showCalendar })[t]();
@@ -777,13 +780,7 @@ function paceFraction() {
 }
 const periodNow = () => { const h = new Date().getHours(); return h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'; };
 function showHome() {
-  view.innerHTML = `<div id="homeWater"></div>
-    <div class="wcard chatcard"><button class="hcard-h chat-h" data-a="openChat" aria-label="Open chat history"><b>💬 Chat</b><span class="chev">›</span></button>
-      <div id="chatList"></div>
-      <div id="chatEmoji" class="emrow" hidden>${CHAT_EMOJI.map((m) => `<button type="button" data-a="chatEmoji" data-e="${m}">${m}</button>`).join('')}</div>
-      <form class="chatbar" data-a="chatSend"><button type="button" class="ibtn" data-a="chatEmojiToggle" aria-label="Emoji">😊</button>
-        <input id="chatIn" type="text" maxlength="500" placeholder="Message…" autocomplete="off" enterkeyhint="send" aria-label="Message"><button class="btn primary chatsend">Send</button></form></div>
-    <div id="homeCal"></div><div id="homeTodo"></div>`;
+  view.innerHTML = '<div id="homeCal"></div><div id="homeTodo"></div><div id="homeWater"></div>';
   renderHome();
   refreshHome();
 }
@@ -792,14 +789,59 @@ const chatTime = (ms) => new Date(ms).toLocaleTimeString(undefined, { hour: 'num
 const chatDay = (ms) => { const d = new Date(ms); const t = todayStr(); const k = ymd(d); return k === t ? 'Today' : k === shiftDay(t, -1) ? 'Yesterday' : d.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' }); };
 function chatRow(m, del) {
   const mine = m.user_id === S.me.id;
-  return `<div class="cmsg ${mine ? 'me' : ''}"><div class="cb"><span class="cn">${esc(userName(m.user_id))}:</span> ${esc(m.body)}</div><span class="ct">${chatTime(m.created_at)}</span>${del && mine ? `<button class="ibtn cdel" data-a="chatDel" data-id="${m.id}" aria-label="Delete message">${ICON.close}</button>` : ''}</div>`;
+  const who = esc(userName(m.user_id));
+  const del_ = del && mine ? `<button class="ibtn cdel" data-a="chatDel" data-id="${m.id}" aria-label="Delete">${ICON.close}</button>` : '';
+  if (m.kind === 'nudge') return `<div class="cmsg nudge"><div class="cb"><span class="cn">${who}</span> ${esc(m.body)}</div><span class="ct">${chatTime(m.created_at)}</span>${del_}</div>`;
+  return `<div class="cmsg ${mine ? 'me' : ''}"><div class="cb"><span class="cn">${who}:</span> ${esc(m.body)}</div><span class="ct">${chatTime(m.created_at)}</span>${del_}</div>`;
 }
-function renderChat() {
-  const el = $('#chatList');
-  if (!el) return;
+const chatLastId = () => (S.chat && S.chat.length ? S.chat[S.chat.length - 1].id : 0);
+function chatFeedHtml() {
   const m = S.chat;
-  el.innerHTML = !m ? '<div class="sub">Loading…</div>' : !m.length ? '<div class="sub">No messages yet. Say hi 👋</div>' : m.slice(-3).map((x) => chatRow(x, false)).join('');
+  if (!m) return '<p class="drafts">Loading…</p>';
+  if (!m.length) return '<p class="drafts">No messages yet. Say hi 👋</p>';
+  const rows = []; let last = '';
+  for (const x of m) { const d = chatDay(x.created_at); if (d !== last) { rows.push(`<div class="section-h">${esc(d)}</div>`); last = d; } rows.push(chatRow(x, true)); }
+  return rows.join('');
 }
+// Mark everything up to the newest message as read (the unread bubble then goes away).
+async function markChatRead() {
+  const id = chatLastId();
+  if (!id) return;
+  S.chatUnread = 0;
+  await api('/chat/read', { method: 'POST', body: { id } }).catch(() => {});
+  renderFabs();
+}
+async function refreshChat() {
+  const d = await api('/chat').catch(() => null);
+  if (!d) return;
+  S.chat = d.messages; S.chatUnread = d.unread; S.chatLastRead = d.last_read;
+  if (S.chatOpen && $('#chatFeed')) {
+    const sh = document.querySelector('#sheetRoot .sheet');
+    const atBottom = !sh || sh.scrollHeight - sh.scrollTop - sh.clientHeight < 80;
+    $('#chatFeed').innerHTML = chatFeedHtml();
+    if (atBottom && sh) sh.scrollTop = sh.scrollHeight;
+    await markChatRead();
+  } else renderFabs();
+}
+// Floating buttons on Home: chat (with unread bubble) and water (halo = today's progress)
+let fabKey = '';
+function renderFabs() {
+  const el = $('#fabs');
+  if (!el) return;
+  const on = !!S.me && S.tab === 'home';
+  el.hidden = !on;
+  if (!on) { fabKey = ''; return; }
+  const goal = S.water?.goals?.[S.me.id] || 96;
+  const tot = myWaterTotal();
+  const pct = Math.min(100, Math.round((tot / goal) * 100));
+  const unread = S.chatUnread || 0;
+  const latest = unread ? [...(S.chat || [])].reverse().find((m) => m.user_id !== S.me.id && m.id > (S.chatLastRead || 0)) : null;
+  const bubble = latest ? `<button class="fabbub" data-a="openChat" aria-label="Open chat"><b>${esc(userName(latest.user_id))}</b> ${latest.kind === 'nudge' ? esc(latest.body) : esc(latest.body)}${unread > 1 ? ` <span class="more">+${unread - 1}</span>` : ''}</button>` : '';
+  const html = `<div class="fabrow">${bubble}<button class="fab fchat ${unread ? 'unread' : ''}" data-a="openChat" aria-label="Chat${unread ? `, ${unread} unread` : ''}"><span class="fi">💬</span>${unread ? `<i class="fbadge">${unread}</i>` : ''}</button></div>
+    <div class="fabrow"><button class="fab fwater ${tot >= goal ? 'done' : ''}" style="--p:${pct}" data-a="openWater" aria-label="Water, ${tot} of ${goal} ounces"><span class="fi">💧</span></button></div>`;
+  if (html !== fabKey) { el.innerHTML = html; fabKey = html; }
+}
+const myWaterTotal = () => Object.values(S.water?.totals?.[S.me.id] || {}).reduce((a, b) => a + b, 0);
 async function refreshHome() {
   if (S.tab !== 'home') return;
   const today = todayStr();
@@ -810,7 +852,7 @@ async function refreshHome() {
     api('/chat').catch(() => null),
   ]);
   if (S.tab !== 'home') return;
-  if (chat) { S.chat = chat.messages; renderChat(); }
+  if (chat && !S.chatOpen) { S.chat = chat.messages; S.chatUnread = chat.unread; S.chatLastRead = chat.last_read; }
   if (w) S.water = w;
   if (ev) S.homeEvents = ev.events;
   const open = counts.flat().filter((t) => !t.done);
@@ -819,10 +861,9 @@ async function refreshHome() {
 }
 async function wAdjSave(total) {
   await api('/water/total', { method: 'PUT', body: { day: todayStr(), total, period: periodNow() } });
-  S.wAdj = total;
-  const n = $('#wAdjN'); if (n) n.textContent = total;
-  const i = $('#wAdjIn'); if (i) i.value = total;
-  await refreshHome();
+  S.water = await api(`/water?day=${todayStr()}`);
+  const el = $('#wScreen'); if (el) el.innerHTML = waterScreenHtml();
+  renderHome();
 }
 function waterRow(u) {
   const w = S.water;
@@ -830,7 +871,6 @@ function waterRow(u) {
   const per = goal / 3;
   const t = w.totals[u.id] || {};
   const total = WATER_PERIODS.reduce((a, [p]) => a + (t[p] || 0), 0);
-  const me = u.id === S.me.id;
   const streak = w.streaks[u.id] || 0;
   // one running total fills the three segments in order; extra after a full segment rolls into the next
   const pace = paceFraction();
@@ -840,8 +880,24 @@ function waterRow(u) {
     const inSeg = pace > i / 3 && pace <= (i + 1) / 3 ? Math.round(((pace * 3 - i) * 100)) : null;
     return `<div class="wbar" title="${label}"><i style="width:${pct}%"></i>${inSeg !== null ? `<b class="wtick" style="left:${inSeg}%"></b>` : ''}</div>`;
   }).join('');
-  return `<div class="wline ${me ? 'me' : ''}"><b class="wn">${esc(u.name)}</b><div class="wsegs">${segs}</div>
-    ${me ? `<button class="wtot wtotb ${total >= goal ? 'hit' : ''}" data-a="waterAdjust" aria-label="Adjust my water total">${total}/${goal}${total >= goal ? ' ✓' : ''}</button>` : `<span class="wtot ${total >= goal ? 'hit' : ''}">${total}/${goal}${total >= goal ? ' ✓' : ''}</span>`}${streak ? `<span class="wstreak" title="${streak} day streak">🔥${streak}</span>` : ''}${me ? '' : `<button class="wnudge" data-a="nudge" data-id="${u.id}" aria-label="Nudge ${esc(u.name)} to drink water">👋</button>`}</div>`;
+  return `<div class="wline ${u.id === S.me.id ? 'me' : ''}"><b class="wn">${esc(u.name)}</b><div class="wsegs">${segs}</div>
+    <span class="wtot ${total >= goal ? 'hit' : ''}">${total}/${goal}${total >= goal ? ' ✓' : ''}</span>${streak ? `<span class="wstreak" title="${streak} day streak">🔥${streak}</span>` : ''}</div>`;
+}
+function ringSvg(total, goal) {
+  const r = 54, c = 2 * Math.PI * r, p = Math.min(1, total / goal);
+  return `<svg viewBox="0 0 140 140" class="wring" aria-hidden="true"><circle cx="70" cy="70" r="${r}" class="wr-bg"/><circle cx="70" cy="70" r="${r}" class="wr-fg ${total >= goal ? 'done' : ''}" stroke-dasharray="${(c * p).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 70 70)"/></svg>`;
+}
+function waterScreenHtml() {
+  const goal = S.water.goals[S.me.id] || 96;
+  const tot = myWaterTotal();
+  const people = [...S.users].sort((a, b) => (b.id === S.me.id) - (a.id === S.me.id));
+  return `<div class="wring-wrap">${ringSvg(tot, goal)}<div class="wring-c"><b>${tot}</b><span>of ${goal} oz${tot >= goal ? ' ✓' : ''}</span></div></div>
+    <div class="wadj"><button class="btn" data-a="wAdjStep" data-d="-8" aria-label="Minus 8 ounces">− 8</button><button class="btn primary" data-a="wAdjStep" data-d="8" aria-label="Plus 8 ounces">+ 8 oz</button></div>
+    <label class="f">Or type the exact total</label>
+    <div class="addbar"><input id="wAdjIn" type="number" inputmode="numeric" min="0" max="500" value="${tot}"><button class="tbtn" data-a="wAdjSet">Set</button></div>
+    <div class="section-h">Today</div>${people.map(waterRow).join('')}
+    <div class="wnudges">${people.filter((u) => u.id !== S.me.id).map((o) => `<button class="btn" data-a="nudge" data-id="${o.id}">👋 Nudge ${esc(o.name)}</button>`).join('')}</div>
+    <button class="tbtn" data-a="waterGoal">Change my daily goal</button>`;
 }
 function homeCalCard() {
   const ev = S.homeEvents;
@@ -856,18 +912,16 @@ function homeCalCard() {
 function renderHome() {
   const wEl = $('#homeWater');
   if (!wEl) return;
-  renderChat();
-  if (!S.water) { wEl.innerHTML = '<div class="wcard"><div class="hcard-h"><b>💧 Water</b></div><div class="sub">Loading…</div></div>'; }
-  else {
-    const people = [...S.users].sort((a, b) => (b.id === S.me.id) - (a.id === S.me.id));
-    const winIdx = WATER_PERIODS.findIndex(([p]) => p === periodNow());
-    wEl.innerHTML = `<div class="wcard"><div class="hcard-h"><div><b>💧 Water</b> <span class="sub" style="white-space:nowrap">${WATER_PERIODS[winIdx][1]}</span></div>
-      <div class="wbtns"><button class="btn primary wplus" data-a="drink" aria-label="Add 8 ounces">＋ 8 oz</button><button class="btn wundo" data-a="undrink" aria-label="Undo last drink">↶</button></div></div>
-      ${people.map(waterRow).join('')}</div>`;
-  }
   $('#homeCal').innerHTML = homeCalCard();
   const t = S.todoOpen;
   $('#homeTodo').innerHTML = `<button class="wcard homecard" data-a="openTodo"><div class="hcard-h"><div><b>✅ To-Do</b> <span class="sub">${t ? (t.open ? `${t.open} open${t.overdue ? ` · ${t.overdue} overdue` : ''}` : 'All clear ✨') : 'Loading…'}</span></div><span class="chev">›</span></div></button>`;
+  if (!S.water) wEl.innerHTML = '<div class="wcard"><div class="sub">Loading water…</div></div>';
+  else {
+    const people = [...S.users].sort((a, b) => (b.id === S.me.id) - (a.id === S.me.id));
+    const bit = (u) => { const g = S.water.goals[u.id] || 96; const tt = Object.values(S.water.totals[u.id] || {}).reduce((a, b) => a + b, 0); return `<span class="wsb ${tt >= g ? 'hit' : ''}"><b>${esc(u.name)}</b> ${tt}/${g}${tt >= g ? ' ✓' : ''}</span>`; };
+    wEl.innerHTML = `<button class="wcard homecard wslim" data-a="openWater" aria-label="Open water"><span class="wsi">💧</span>${people.map(bit).join('<span class="dot">·</span>')}<span class="chev">›</span></button>`;
+  }
+  renderFabs();
 }
 
 // ---------- calendar ----------
@@ -1473,31 +1527,19 @@ const A = {
   delShop: (el) => run(async () => { await api(`/shop/${el.dataset.id}`, { method: 'DELETE' }); closeSheet(); await refreshShop(); }),
   clearChecked: () => run(async () => { await api(`/lists/${S.cur.shop}/clear-checked`, { method: 'POST', body: {} }); await refreshShop(); toast('Cart cleared'); }),
 
-  drink: () => run(async () => {
-    await api('/water', { method: 'POST', body: { oz: 8, day: todayStr(), period: periodNow() } });
-    await refreshHome();
-  }),
-  waterAdjust: () => run(async () => {
-    const tot = Object.values(S.water?.totals?.[S.me.id] || {}).reduce((a, b) => a + b, 0);
-    S.wAdj = tot;
+  openWater: () => run(async () => {
+    if (!S.water) S.water = await api(`/water?day=${todayStr()}`);
     openSheet(`<div class="sheetbar"><button class="ibtn" data-a="closeSheet" aria-label="Close">${ICON.close}</button></div>
-      <h2>My water today</h2><p class="drafts">One running total for the day. Fix it any time.</p>
-      <div class="wadj"><button class="btn" data-a="wAdjStep" data-d="-8" aria-label="Minus 8 ounces">− 8</button><div class="wbig"><span id="wAdjN">${tot}</span> oz</div><button class="btn primary" data-a="wAdjStep" data-d="8" aria-label="Plus 8 ounces">+ 8</button></div>
-      <label class="f">Or type the exact total</label>
-      <div class="addbar"><input id="wAdjIn" type="number" inputmode="numeric" min="0" max="500" value="${tot}"><button class="tbtn" data-a="wAdjSet">Set</button></div>
+      <h2>💧 Water</h2><div id="wScreen">${waterScreenHtml()}</div>
       <div class="actions"><button class="btn" data-a="closeSheet">Done</button></div>`);
   }),
-  wAdjStep: (el) => run(async () => { await wAdjSave(Math.max(0, S.wAdj + Number(el.dataset.d))); }),
+  wAdjStep: (el) => run(async () => { await wAdjSave(Math.max(0, myWaterTotal() + Number(el.dataset.d))); }),
   wAdjSet: () => run(async () => {
     const v = parseInt($('#wAdjIn').value, 10);
     if (!(v >= 0 && v <= 500)) { toast('0 to 500 oz'); return; }
     await wAdjSave(v);
   }),
-  undrink: () => run(async () => {
-    const r = await api(`/water/last?day=${todayStr()}`, { method: 'DELETE' });
-    if (!r.removed) toast('Nothing to undo today');
-    await refreshHome();
-  }),
+  waterGoal: () => { closeSheet(); S.profOpen = 'water'; run(profileSheet); },
   openTodo: () => showTab('todo'),
   openCal: () => showTab('calendar'),
   saveWaterGoal: () => run(async () => {
@@ -1545,20 +1587,28 @@ const A = {
     input.value = ''; $('#chatEmoji').hidden = true;
     try { await api('/chat', { method: 'POST', body: { body: text } }); }
     catch (err) { input.value = text; throw err; }
-    S.chat = (await api('/chat')).messages; renderChat();
+    await refreshChat();
+    const sh = document.querySelector('#sheetRoot .sheet'); if (sh) sh.scrollTop = sh.scrollHeight;
   }); },
   chatEmojiToggle: () => { const r = $('#chatEmoji'); r.hidden = !r.hidden; },
   chatEmoji: (el) => { const i = $('#chatIn'); i.value += el.dataset.e; i.focus(); },
   openChat: () => run(async () => {
-    S.chat = (await api('/chat')).messages;
-    const rows = []; let last = '';
-    for (const m of S.chat) { const d = chatDay(m.created_at); if (d !== last) { rows.push(`<div class="section-h">${esc(d)}</div>`); last = d; } rows.push(chatRow(m, true)); }
-    openSheet(`<div class="sheetbar"><button class="ibtn" data-a="closeSheet" aria-label="Close">${ICON.close}</button></div>
-      <h2>Chat</h2><p class="drafts">Messages are kept for 7 days.</p>${rows.join('') || '<p class="drafts">No messages yet.</p>'}`);
+    const d = await api('/chat');
+    S.chat = d.messages; S.chatUnread = d.unread; S.chatLastRead = d.last_read;
+    const sh = openSheet(`<div class="sheetbar"><button class="ibtn" data-a="closeSheet" aria-label="Close">${ICON.close}</button></div>
+      <h2>💬 Chat</h2><p class="drafts">Messages and nudges are kept for 7 days.</p>
+      <div id="chatFeed">${chatFeedHtml()}</div>
+      <div class="chatdock"><div id="chatEmoji" class="emrow" hidden>${CHAT_EMOJI.map((m) => `<button type="button" data-a="chatEmoji" data-e="${m}">${m}</button>`).join('')}</div>
+      <form class="chatbar" data-a="chatSend"><button type="button" class="ibtn" data-a="chatEmojiToggle" aria-label="Emoji">😊</button>
+        <input id="chatIn" type="text" maxlength="500" placeholder="Message…" autocomplete="off" enterkeyhint="send" aria-label="Message"><button class="btn primary chatsend">Send</button></form></div>`);
+    S.chatOpen = true; // after openSheet (it resets this)
+    sh.scrollTop = sh.scrollHeight;
+    await markChatRead();
   }),
   chatDel: (el) => run(async () => {
     await api(`/chat/${el.dataset.id}`, { method: 'DELETE' });
-    el.closest('.cmsg').remove(); S.chat = S.chat.filter((m) => m.id !== Number(el.dataset.id)); renderChat();
+    S.chat = S.chat.filter((m) => m.id !== Number(el.dataset.id));
+    const f = $('#chatFeed'); if (f) f.innerHTML = chatFeedHtml();
   }),
   profSec: (el) => {
     const id = el.dataset.s;
@@ -1573,10 +1623,11 @@ const A = {
     const n = userName(to);
     toast(r.sent ? `Nudged ${n} 💧`
       : r.reason === 'recent' ? `You just nudged ${n}`
-      : r.reason === 'quiet' ? `${n} is in quiet hours`
+      : r.reason === 'quiet' ? `${n} is in quiet hours. Left a nudge in chat`
       : r.reason === 'off' ? `${n} has nudges turned off`
-      : r.reason === 'nodevice' ? `${n} hasn't turned on notifications yet`
+      : r.reason === 'nodevice' ? `${n} hasn't turned on notifications. Left a nudge in chat`
       : 'Could not send');
+    if (r.recorded) await refreshChat();
   }),
   pushOn: () => run(async () => {
     if (!pushSupported()) return toast('Not supported here');
@@ -1696,6 +1747,7 @@ document.addEventListener('keydown', (e) => {
 
 // keep two phones in sync: refresh every few seconds when nothing is being edited
 setInterval(() => {
+  if (S.chatOpen && $('#chatFeed') && S.me && !document.hidden) { refreshChat(); return; } // live chat while it is open
   if (document.hidden || !S.me || sheetOpen()) return;
   const t = document.activeElement?.tagName;
   if (t === 'INPUT' || t === 'TEXTAREA' || t === 'SELECT') return;

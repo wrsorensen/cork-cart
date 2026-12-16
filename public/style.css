@@ -505,3 +505,44 @@ body[data-tab=home] .wcard {
 }
 body[data-tab=home] main#view { text-shadow: none; }
 @media (prefers-color-scheme: light) { body[data-tab=home] .wcard .sub, body[data-tab=home] .wcard .ct, body[data-tab=home] .wcard .hm, body[data-tab=home] .wcard .chev { color: #5c5053; } }
+
+/* v1.7.0: floating chat + water buttons on Home, slim water line, water screen, chat sheet */
+#fabs { position: fixed; right: 14px; bottom: calc(64px + env(safe-area-inset-bottom) + 14px); z-index: 7; display: flex; flex-direction: column; align-items: flex-end; gap: 12px; pointer-events: none; }
+#fabs[hidden] { display: none !important; }
+#fabs > * { pointer-events: auto; }
+.fabrow { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.fab { --rc: rgba(255,255,255,.9); position: relative; width: 62px; height: 62px; padding: 5px; border: 0; border-radius: 50%; cursor: pointer;
+  background: conic-gradient(var(--rc) calc(var(--p, 100) * 1%), rgba(255,255,255,.55) 0); box-shadow: 0 4px 16px rgba(0,0,0,.35); }
+.fab .fi { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; border-radius: 50%; background: var(--card); font-size: 28px; }
+.fwater { --rc: #3a8fd0; }
+.fwater.done { --rc: #2e9e57; }
+.fchat.unread { --rc: var(--accent); }
+.fbadge { position: absolute; top: -4px; right: -4px; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 12px; background: #d93025; color: #fff; font: 700 14px/24px system-ui, sans-serif; font-style: normal; text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+.fabbub { max-width: min(62vw, 270px); padding: 9px 13px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); color: var(--fg); font-size: 16px; text-align: left; box-shadow: 0 4px 16px rgba(0,0,0,.3); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fabbub .more { color: var(--accent-ink); font-weight: 700; }
+@media (prefers-reduced-motion: no-preference) { .fabbub { animation: bubin .25s ease-out; } @keyframes bubin { from { transform: translateX(12px); opacity: 0; } to { transform: none; opacity: 1; } } }
+body[data-tab=home] main#view { padding-bottom: calc(190px + env(safe-area-inset-bottom)); }
+
+.wslim { display: flex; align-items: center; gap: 8px; min-height: 56px; }
+.wslim .wsi { font-size: 22px; }
+.wslim .wsb { font-size: 16px; white-space: nowrap; }
+.wslim .wsb.hit { color: var(--ok-ink); }
+.wslim .dot { color: var(--muted); }
+.wslim .chev { margin-left: auto; }
+
+.wring-wrap { position: relative; width: 190px; height: 190px; margin: 6px auto 4px; }
+.wring { width: 100%; height: 100%; }
+.wr-bg, .wr-fg { fill: none; stroke-width: 12; }
+.wr-bg { stroke: var(--line); }
+.wr-fg { stroke: #3a8fd0; stroke-linecap: round; }
+.wr-fg.done { stroke: #2e9e57; }
+.wring-c { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.wring-c b { font-size: 44px; line-height: 1; }
+.wring-c span { font-size: 15px; color: var(--muted); margin-top: 4px; }
+.wnudges { display: flex; flex-direction: column; gap: 8px; margin: 14px 0 4px; }
+.wnudges .btn { width: 100%; }
+.wadj .btn { flex: 1; }
+
+.cmsg.nudge .cb { font-style: italic; color: var(--muted); }
+.cmsg.nudge .cn { font-style: normal; }
+.chatdock { position: sticky; bottom: -16px; background: var(--bg); margin: 12px -16px -16px; padding: 8px 16px 16px; border-top: 1px solid var(--line); }

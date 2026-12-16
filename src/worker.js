@@ -3,7 +3,7 @@
 
 import { buildPushPayload } from '@block65/webcrypto-web-push';
 
-const VERSION = '1.6.3';
+const VERSION = '1.7.0';
 const MAX_USERS = 2;
 const enc = new TextEncoder();
 
@@ -1506,11 +1506,15 @@ route('POST', '/api/nudge', async ({ env, user, body }) => {
   const prefs = await getPrefs(env, to);
   if (!prefs.nudges) return { sent: 0, reason: 'off' };
   const devices = (await env.DB.prepare('SELECT COUNT(*) n FROM push_subs WHERE user_id=?').bind(to).first()).n;
-  if (!devices) return { sent: 0, reason: 'nodevice' };
-  if (inQuiet(prefs, localParts(await userTz(env, to), now()).min)) return { sent: 0, reason: 'quiet' };
-  const sent = await pushToUser(env, to, { title: `${user.name} nudged you`, body: 'Time for some water 💧', url: '/', tag: 'nudge-water' });
-  if (sent) await setSetting(env, key, String(now()));
-  return { sent, reason: sent ? null : 'failed' };
+  const quiet = inQuiet(prefs, localParts(await userTz(env, to), now()).min);
+  const sent = devices && !quiet ? await pushToUser(env, to, { title: `${user.name} nudged you`, body: 'Time for some water 💧', url: '/', tag: 'nudge-water' }) : 0;
+  // The nudge is also left in the chat feed, so it is there when they next open the app (even if their phone was quiet or has no notifications).
+  const record = sent > 0 || !devices || quiet;
+  if (record) {
+    await env.DB.prepare("INSERT INTO chat_messages (user_id, body, kind, created_at) VALUES (?,?,'nudge',?)").bind(user.id, `nudged ${target.name} 💧`, now()).run();
+    await setSetting(env, key, String(now()));
+  }
+  return { sent, recorded: record, reason: sent ? null : !devices ? 'nodevice' : quiet ? 'quiet' : 'failed' };
 });
 
 // Runs every 5 minutes from the cron trigger. Timed events: 1 hour before. All-day events: 8 AM that day.
@@ -1548,10 +1552,20 @@ async function runReminders(env, atMs = now()) {
 
 // --- chat (small shared feed, 7 days) ---
 const CHAT_DAYS = 7;
-route('GET', '/api/chat', async ({ env }) => {
+route('GET', '/api/chat', async ({ env, user }) => {
   const since = now() - CHAT_DAYS * 86400000;
-  const rows = (await env.DB.prepare('SELECT id, user_id, body, created_at FROM chat_messages WHERE created_at >= ? ORDER BY id DESC LIMIT 300').bind(since).all()).results;
-  return { messages: rows.reverse() };
+  const rows = (await env.DB.prepare('SELECT id, user_id, body, kind, created_at FROM chat_messages WHERE created_at >= ? ORDER BY id DESC LIMIT 300').bind(since).all()).results;
+  const lastRead = Number(await getSetting(env, `chat_read:${user.id}`)) || 0;
+  const unread = rows.filter((m) => m.id > lastRead && m.user_id !== user.id).length;
+  return { messages: rows.reverse(), last_read: lastRead, unread };
+});
+// Mark the feed read up to a message id (never moves backwards).
+route('POST', '/api/chat/read', async ({ env, user, body }) => {
+  const id = Number(body.id);
+  if (!Number.isInteger(id) || id < 0) throw new HttpError(400, 'Bad id');
+  const cur = Number(await getSetting(env, `chat_read:${user.id}`)) || 0;
+  if (id > cur) await setSetting(env, `chat_read:${user.id}`, String(id));
+  return { ok: true };
 });
 route('POST', '/api/chat', async ({ env, user, body }) => {
   const text = str(body.body, 500);

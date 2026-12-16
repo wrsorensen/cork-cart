@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.7.0 — Dashboard redesign
+- Home order: Coming up, To-Do, then one slim water line ("💧 Will 40/96 · Alysha 64/96") that opens the Water screen.
+- Two floating buttons on Home (bottom right, above the tab bar): 💬 Chat and 💧 Water. Water's halo is your day's progress ring (green at goal). Chat shows an unread count and a preview bubble of the newest message; both clear once you open chat.
+- Water screen: big ring, −8 / +8 oz, exact total, both people's bars with pace tick, Nudge button, "Change my daily goal".
+- Chat is now a screen opened from 💬 (history, emoji, live updates while open). Chat card removed from Home; the old 👋 icon is gone.
+- Nudges are recorded in the chat feed ("Will nudged Alysha 💧"). Recorded when sent, or when the other person is in quiet hours / has no device; not recorded on cooldown or when they have nudges off.
+- Needs migration 0016 (adds `kind` to chat_messages). Unread tracking is new (read marker per person).
+- Fixed along the way: Home's background refresh could overwrite chat state while the chat screen was open.
+
+
 ## v1.6.3 — Vivid Home background
 - Home only: cards are frosted glass (about 65% opaque, with a soft blur) and the photo veil is much lighter, so the vineyard shows through. The photo is nudged so the sleeping dog sits above the tab bar. Other tabs keep the stronger veil.
 - Muted text on Home cards is a bit darker in light mode to keep contrast. Measured: median about 11:1 light / 10:1 dark; lowest about 5:1 in both.
