@@ -4,7 +4,11 @@ Current version: v1.6.3. Items are in rough priority order; Will decides what is
 
 ## Decided direction, waiting its turn
 0. **Profile/settings cleanup (Will, Dec 15):** "it all kinda runs together." Group into clear collapsible sections (also covers the No-list-as-its-own-section item). Proposal below in chat; not built.
-0. **TO DISCUSS (Will's notes, Dec 15): (a) clean up the Home dashboard; (b) a small water item (his words: "simple wa... wasterling") where tapping the droplet icon opens a water intake screen; (c) a nudge for to-do items.** Details not yet agreed.
+0. **Dashboard cleanup, planned v1.7.0 (Will: "Backlog" Dec 16, build later).** Front-end only, no migration.
+   - A water droplet 💧 icon on the Home water card opens a Water screen: my total as a big ring with −8 / +8 / exact number, both people's three bars + totals + streaks, a "Nudge Alysha" button, link to the daily goal. (The earlier note "wasterling" was meant to say "water droplet".)
+   - Nudge becomes tap-her-row: tapping her row on Home opens a small sheet (her total, streak, Nudge button); the 👋 icon goes away. Tapping my own total still fixes my count.
+   - Slimmer Home water card (one quiet row per person; +8 oz and undo in the header). Chat card shows the last 2 messages instead of 3 so more of the dog shows.
+   - Still undecided: to-do nudge scope (only items assigned to Alysha, or any open item; also from the Home To-Do card?). Not in this release until decided.
 1. ~~Colour cartoon-style shopping icons~~ — DONE in v0.1.8 (Google Noto Emoji, 121 icons). Windows set has no extra emoji, so no gap-filling needed. Closest-match stand-ins: toothpaste (toothbrush), spray cleaner (sponge), tissue/paper towel (roll), chips (popcorn), jar (honey pot).
 2. ~~Shopping add-from-photo~~ — DONE in v0.1.10: one product per photo, short name, photo kept on the item (photo icon on the row). Handwritten-list reading was REMOVED on purpose (the app replaces handwritten lists).
 3. **Calendar + Home screen (next, planned as v1.3.0)**
