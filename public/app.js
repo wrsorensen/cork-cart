@@ -11,7 +11,7 @@ const S = {
   calY: null, calM: null, calSel: null, events: [],
   water: null, todoOpen: null,
   wineSeg: 'tried', wineFilter: 'all', wineQ: '',
-  recipes: [], recQ: '', recStar: false, recTags: [], tagTried: false, pendingShare: null, dislikes: [], found: [],
+  recipes: [], recKind: 'kitchen', recQ: '', recStar: false, recTags: [], tagTried: false, pendingShare: null, dislikes: [], found: [],
 };
 
 const $ = (s) => document.querySelector(s);
@@ -97,6 +97,7 @@ async function boot() {
   S.tab = 'home'; // always open on Home (the last-used tab is no longer restored)
   S.cur.shop = store.get('curShop', null);
   S.cur.todo = store.get('curTodo', null);
+  S.recKind = store.get('recKind', 'kitchen') === 'bbq' ? 'bbq' : 'kitchen';
   showTab(S.tab);
   if (location.hash === '#calendar') { history.replaceState(null, '', '/'); showTab('calendar'); } // opened from an event reminder
   if (S.pendingShare) { // opened from the phone's Share menu
@@ -452,9 +453,12 @@ function editShop(id) {
 }
 
 // ---------- recipes ----------
+const REC_KINDS = [['kitchen', 'Kitchen'], ['bbq', 'BBQ & Smoker']];
 function showRecipes() {
-  view.innerHTML = `<div class="searchrow"><span class="sicon">${ICON.search}</span>
-      <input id="recQ" type="text" placeholder="Search pasta, steak, shrimp…" value="${esc(S.recQ)}" autocomplete="off">
+  const bbq = S.recKind === 'bbq';
+  view.innerHTML = `<div class="seg">${REC_KINDS.map(([k, l]) => `<button data-a="recKind" data-k="${k}" class="${S.recKind === k ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>
+    <div class="searchrow"><span class="sicon">${ICON.search}</span>
+      <input id="recQ" type="text" placeholder="${bbq ? 'Search brisket, ribs, hickory…' : 'Search pasta, steak, shrimp…'}" value="${esc(S.recQ)}" autocomplete="off">
       <button class="ibtn ok" data-a="addRecipe" aria-label="Add a recipe">${ICON.plus}</button></div>
     <div id="recChips"></div><div id="recipes"></div>`;
   $('#recQ').addEventListener('input', (e) => { S.recQ = e.target.value; renderRecipes(); });
@@ -502,21 +506,22 @@ function recipeMatches(r, q, tags) {
 function renderRecipes() {
   const el = $('#recipes');
   if (!el) return;
+  const recipes = S.recipes.filter((r) => r.kind === S.recKind);
   // quick-filter chips from the tags your recipes actually have
   const counts = new Map();
-  for (const r of S.recipes) for (const t of r.tags) counts.set(t, (counts.get(t) || 0) + 1);
+  for (const r of recipes) for (const t of r.tags) counts.set(t, (counts.get(t) || 0) + 1);
   const top = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 18).map((x) => x[0]);
   S.recTags = S.recTags.filter((t) => counts.has(t));
-  const anyStar = S.recipes.some((r) => r.starred);
+  const anyStar = recipes.some((r) => r.starred);
   if (!anyStar) S.recStar = false;
   $('#recChips').innerHTML = top.length || anyStar ? `<div class="chips">${anyStar ? `<button class="chip ${S.recStar ? 'on' : ''}" data-a="recStarFilter">★ Starred</button>` : ''}${top.map((t) => `<button class="chip ${S.recTags.includes(t) ? 'on' : ''}" data-a="recTag" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : '';
-  const list = S.recipes.filter((r) => (!S.recStar || r.starred) && recipeMatches(r, S.recQ, S.recTags)).sort((a, b) => (b.starred - a.starred) || (b.updated_at - a.updated_at));
+  const list = recipes.filter((r) => (!S.recStar || r.starred) && recipeMatches(r, S.recQ, S.recTags)).sort((a, b) => (b.starred - a.starred) || (b.updated_at - a.updated_at));
   el.innerHTML = list.length ? list.map((r) => `<div class="rrow" data-a="openRecipe" data-id="${r.id}">
-      <div class="rth" style="${r.cover ? `background-image:url('/api/photo/${esc(r.cover)}')` : ''}">${r.cover ? '' : '🧑‍🍳'}</div>
+      <div class="rth" style="${r.cover ? `background-image:url('/api/photo/${esc(r.cover)}')` : ''}">${r.cover ? '' : r.kind === 'bbq' ? '🔥' : '🧑‍🍳'}</div>
       <div class="rinfo"><div class="t">${esc(r.title)}</div>
       <div class="sub">${esc([r.tags.slice(0, 3).join(', '), r.ing_count ? `${r.ing_count} ingredients` : '', r.added_by ? `saved by ${userName(r.added_by)}` : ''].filter(Boolean).join(' · '))}</div></div>
       <button class="ibtn starbtn ${r.starred ? 'on' : ''}" data-a="starRecipe" data-id="${r.id}" aria-label="${r.starred ? 'Remove star (try soon)' : 'Star it (try soon)'}">${r.starred ? ICON.star : ICON.starOff}</button></div>`).join('')
-    : `<div class="empty">${S.recQ || S.recTags.length || S.recStar ? 'No matches. Tip: separate words with commas to see several kinds at once.' : 'No recipes yet. Tap ＋ to add one from screenshots or a link.'}</div>`;
+    : `<div class="empty">${S.recQ || S.recTags.length || S.recStar ? 'No matches. Tip: separate words with commas to see several kinds at once.' : S.recKind === 'bbq' ? 'Nothing here yet. Tap ＋ to add a recipe or your own smoking notes. To move one over from Kitchen, open it and change its Section.' : 'No recipes yet. Tap ＋ to add one from screenshots or a link.'}</div>`;
 }
 
 // photo bookkeeping shared by the add sheet and the editor (state lives on the sheet element)
@@ -551,7 +556,7 @@ async function onRecipeFiles(e) {
 
 function recipeAddSheet(pre = {}) {
   const sh = openSheet(`<div class="sheetbar"><button class="ibtn" data-a="closeSheet" aria-label="Close">${ICON.close}</button></div>
-    <h2>Add a recipe</h2>
+    <h2>${S.recKind === 'bbq' ? 'Add to BBQ &amp; Smoker' : 'Add a recipe'}</h2>
     <label class="f">Link (optional)</label><input id="r_url" type="text" inputmode="url" placeholder="Paste a link" value="${esc(pre.url || '')}" autocomplete="off">
     <label class="f">Screenshots: add as many as the recipe needs, in order</label>
     <div id="r_thumbs" class="thumbs"></div>
@@ -560,7 +565,7 @@ function recipeAddSheet(pre = {}) {
     <label class="f">Caption or recipe text (optional)</label>
     <textarea id="r_text" rows="3" maxlength="8000" placeholder="If the ingredients are written under the video, copy that text and paste it here"></textarea>
     <div class="actions"><button class="btn primary" data-a="recipeRead">Read it</button></div>
-    <button class="tbtn" data-a="recipeManual">Type it in myself</button>`);
+    <button class="tbtn" data-a="recipeManual">${S.recKind === 'bbq' ? 'Type in a recipe or smoking notes' : 'Type it in myself'}</button>`);
   setSheetPhotos(sh, []);
   setSheetOrphans(sh, []);
   $('#r_files').addEventListener('change', onRecipeFiles);
@@ -576,15 +581,16 @@ function recipeEditor(r, { isNew = false, warning = null, orphans = [] } = {}) {
     ${warning && !(r.ingredients || []).length ? '<p class="drafts">Tip: if the ingredients are written under the video, copy that text and tap <b>Paste a caption</b> below.</p>' : ''}
     <div id="r_cover"></div>
     <label class="f">Name</label><input id="r_title" type="text" value="${esc(r.title || '')}" maxlength="120" placeholder="What are we cooking?" autocomplete="off">
+    <label class="f">Section</label><select id="r_kind">${REC_KINDS.map(([k, l]) => `<option value="${k}" ${(r.kind || S.recKind) === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
     <label class="f">Tags (for searching, separated by commas)</label><input id="r_tags" type="text" value="${esc((r.tags || []).join(', '))}" placeholder="leave empty and we'll suggest some" autocomplete="off">
     <label class="f">Link</label><input id="r_src" type="text" inputmode="url" value="${esc(r.source_url || '')}" placeholder="optional" autocomplete="off">
     <a class="tbtn" id="r_open" href="${esc(r.source_url || '#')}" target="_blank" rel="noopener" ${r.source_url ? '' : 'hidden'}>Open original ↗</a>
     <button class="btn primary block" data-a="recipeShop" style="margin-top:10px">Add ingredients to shopping list</button>
     <button class="tbtn" data-a="recipePaste">📋 Paste a caption or ingredient list</button>
     <button class="tbtn" id="r_findbtn" data-a="recipeFind">🔎 Find a similar recipe online</button>
-    <label class="f">Ingredients (one per line)</label><div id="r_nowarn"></div><textarea id="r_ing" rows="8">${esc((r.ingredients || []).join('\n'))}</textarea>
+    <label class="f" id="r_inglabel">Ingredients (one per line)</label><div id="r_nowarn"></div><textarea id="r_ing" rows="8">${esc((r.ingredients || []).join('\n'))}</textarea>
     <label class="f">Steps (one per line)</label><textarea id="r_steps" rows="8">${esc((r.steps || []).join('\n'))}</textarea>
-    <label class="f">Notes</label><textarea id="r_notes" maxlength="1000" placeholder="e.g. use less salt next time">${esc(r.notes || '')}</textarea>
+    <div id="r_notesbox"><label class="f">Notes</label><textarea id="r_notes" maxlength="4000">${esc(r.notes || '')}</textarea></div>
     <div class="section-h">Screenshots</div>
     <div id="r_thumbs" class="thumbs"></div>
     <button class="tbtn" data-a="recipePick">＋ Add screenshots</button>
@@ -596,11 +602,23 @@ function recipeEditor(r, { isNew = false, warning = null, orphans = [] } = {}) {
   setSheetPhotos(sh, r.photos || []);
   setSheetOrphans(sh, orphans);
   $('#r_files').addEventListener('change', async (e) => { await onRecipeFiles(e); drawCover(sh); });
+  $('#r_kind').addEventListener('change', () => placeNotes(sh));
+  placeNotes(sh);
   drawCover(sh);
   renderThumbs(sh);
   refreshNoWarn(sh);
   refreshFindBtn(sh);
   sh.querySelector('#r_ing').addEventListener('input', () => refreshNoWarn(sh));
+}
+// BBQ & Smoker: the notes are the main thing, so they sit above the ingredients; Kitchen keeps them below the steps
+function placeNotes(sh) {
+  const bbq = $('#r_kind').value === 'bbq';
+  const box = $('#r_notesbox');
+  if (bbq) sh.insertBefore(box, $('#r_inglabel'));
+  else $('#r_steps').after(box);
+  box.querySelector('label').textContent = bbq ? 'Smoking notes' : 'Notes';
+  $('#r_notes').rows = bbq ? 8 : 2;
+  $('#r_notes').placeholder = bbq ? 'Wood, smoker temp, time, pull temp, rest, what to change next time' : 'e.g. use less salt next time';
 }
 // heads-up if any ingredient is on someone's no list
 function refreshNoWarn(sh) {
@@ -1266,6 +1284,7 @@ const A = {
     const r = S.recipes.find((x) => x.id === Number(el.dataset.id)); if (r) r.starred = on ? 1 : 0;
     toast(on ? '★ Starred: try soon' : 'Star removed');
   }),
+  recKind: (el) => { S.recKind = el.dataset.k; store.set('recKind', S.recKind); showRecipes(); },
   recStarFilter: () => { S.recStar = !S.recStar; renderRecipes(); },
   starRecipe: (el) => run(async () => {
     const r = S.recipes.find((x) => x.id === Number(el.dataset.id));
@@ -1294,7 +1313,7 @@ const A = {
     const orphans = sheetOrphans(sh);
     setSheetOrphans(sh, []); // hand the photos over to the editor
     const notes = $('#r_text').value.trim();
-    recipeEditor({ title: '', source_url: url, photos, ingredients: [], steps: [], notes: notes.slice(0, 1000) }, { isNew: true, orphans });
+    recipeEditor({ title: '', source_url: url, photos, ingredients: [], steps: [], notes: notes.slice(0, 4000) }, { isNew: true, orphans });
   },
   recipeRead: () => run(async () => {
     const sh = document.querySelector('#sheetRoot .sheet');
@@ -1323,11 +1342,14 @@ const A = {
     const lines = (id) => $(id).value.split('\n').map((x) => x.trim()).filter(Boolean);
     const title = $('#r_title').value.trim();
     if (!title) { toast('Give the recipe a name first'); return; }
-    const body = { title, source_url: $('#r_src').value.trim() || null, source_name: sh.dataset.source || null, ingredients: lines('#r_ing'), steps: lines('#r_steps'), notes: $('#r_notes').value, photos: sheetPhotos(sh), tags: $('#r_tags').value };
+    const body = { title, source_url: $('#r_src').value.trim() || null, source_name: sh.dataset.source || null, ingredients: lines('#r_ing'), steps: lines('#r_steps'), notes: $('#r_notes').value, photos: sheetPhotos(sh), tags: $('#r_tags').value, kind: $('#r_kind').value };
     if (el.dataset.id) await api(`/recipes/${el.dataset.id}`, { method: 'PATCH', body });
     else await api('/recipes', { method: 'POST', body: { ...body, suggestions: getSuggest(sh) } });
     setSheetOrphans(sh, []); // now attached to the recipe
-    closeSheet(); toast('Saved'); await refreshRecipes();
+    const moved = body.kind !== S.recKind; // saved into the other section: go there so it doesn't seem to vanish
+    if (moved) { S.recKind = body.kind; store.set('recKind', S.recKind); }
+    closeSheet(); toast(moved ? `Saved in ${REC_KINDS.find((x) => x[0] === body.kind)[1]}` : 'Saved');
+    if (moved && S.tab === 'recipes') showRecipes(); else await refreshRecipes();
   }),
   recipeDelete: (el) => run(async () => {
     if (!confirm('Delete this recipe and its screenshots?')) return;
