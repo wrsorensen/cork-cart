@@ -1,4 +1,4 @@
-# Cork & Cart — v1.8.2
+# Cork & Cart — v1.8.3
 
 A private shared app for two people (Will and Alysha): shopping lists, recipes, wine/liquor ratings, and to-dos. Installs on both Android and iPhone as a home-screen app.
 

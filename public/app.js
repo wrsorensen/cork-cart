@@ -713,8 +713,15 @@ function parseIngredient(line) {
   const name = rest ? rest[0].toUpperCase() + rest.slice(1) : line.trim();
   return { name: name.slice(0, 100), qty: qty.slice(0, 30), line: line.trim() };
 }
-async function ingredientPicker(title, lines) {
-  const list = S.lists.shop.find((l) => l.id === S.cur.shop);
+const recipeLines = () => $('#r_ing').value.split('\n').map((x) => x.trim()).filter(Boolean);
+// asked first, because the picker marks what is already on the chosen list
+function listChooser() {
+  openOverlay(`<div class="sheetbar"><button class="ibtn" data-a="closeOverlay" aria-label="Close">${ICON.close}</button></div>
+    <h2>Add to which list?</h2>
+    <div class="listpick">${S.lists.shop.map((l) => `<button class="btn" data-a="pickIngredientList" data-id="${l.id}">${esc(l.name)}</button>`).join('')}</div>`);
+}
+async function ingredientPicker(title, lines, listId) {
+  const list = S.lists.shop.find((l) => l.id === listId);
   if (!list) { toast('Add a shopping list first'); return; }
   const have = new Set((await api(`/shop/${list.id}`).catch(() => ({ items: [] }))).items.map((i) => i.name.trim().toLowerCase()));
   const rows = lines.map(parseIngredient).map((i) => {
@@ -732,6 +739,7 @@ async function ingredientPicker(title, lines) {
     ${rows || '<div class="empty">No ingredients to add yet.</div>'}
     ${rows ? '<div class="actions"><button class="btn primary" data-a="addIngredients">Add checked items</button></div>' : ''}`);
   sh.dataset.title = title;
+  sh.dataset.list = list.id;
 }
 
 // ---------- to-dos ----------
@@ -1429,10 +1437,12 @@ const A = {
     toast('Filled in. Review it, then tap ✓ to save.');
   }),
   recipeShop: () => {
-    const lines = $('#r_ing').value.split('\n').map((x) => x.trim()).filter(Boolean);
+    const lines = recipeLines();
     if (!lines.length) { toast('Add some ingredients first'); return; }
-    run(() => ingredientPicker($('#r_title').value.trim() || 'recipe', lines));
+    if (S.lists.shop.length > 1) { listChooser(); return; }
+    run(() => ingredientPicker($('#r_title').value.trim() || 'recipe', lines, S.lists.shop[0]?.id)); // only one list: nothing to ask
   },
+  pickIngredientList: (el) => run(() => ingredientPicker($('#r_title').value.trim() || 'recipe', recipeLines(), Number(el.dataset.id))),
   swapIngredient: (el) => run(async () => {
     const pick = el.closest('.pickrow');
     const box = pick.querySelector('.nowarn');
@@ -1455,12 +1465,12 @@ const A = {
   },
   addIngredients: () => run(async () => {
     const ov = document.getElementById('overlay');
-    const title = ov.querySelector('.sheet').dataset.title;
+    const { title, list } = ov.querySelector('.sheet').dataset;
     const items = [...ov.querySelectorAll('.scanrow')].filter((r) => r.querySelector('input[type=checkbox]').checked)
       .map((r) => ({ name: r.querySelector('.sn').value, qty: r.querySelector('.sq').value, notes: r.dataset.line.slice(0, 500) })).filter((i) => i.name.trim());
     if (!items.length) { toast('Tick at least one item'); return; }
-    await api('/shop/bulk', { method: 'POST', body: { list_id: S.cur.shop, items, recipe_title: title } });
-    closeOverlay(); toast(`Added ${items.length} to your shopping list`);
+    await api('/shop/bulk', { method: 'POST', body: { list_id: Number(list), items, recipe_title: title } });
+    closeOverlay(); toast(`Added ${items.length} to ${S.lists.shop.find((l) => l.id === Number(list))?.name || 'your shopping list'}`);
   }),
   bigPhoto: (el) => { openOverlay(`<div class="sheetbar"><button class="ibtn" data-a="closeOverlay" aria-label="Close">${ICON.close}</button></div><img class="photo big" src="/api/photo/${esc(el.dataset.k)}" alt="">`); },
   closeOverlay,

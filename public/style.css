@@ -546,3 +546,7 @@ body[data-tab=home] main#view { padding-bottom: calc(190px + env(safe-area-inset
 .cmsg.nudge .cb { font-style: italic; color: var(--muted); }
 .cmsg.nudge .cn { font-style: normal; }
 .chatdock { position: sticky; bottom: -16px; background: var(--bg); margin: 12px -16px -16px; padding: 8px 16px 16px; border-top: 1px solid var(--line); }
+
+/* v1.8.3: which shopping list gets a recipe's ingredients */
+.listpick { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.listpick .btn { min-height: 52px; font-size: 17px; background: var(--card); color: var(--fg); }
