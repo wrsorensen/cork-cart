@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.8.1 — Green check on Add a recipe
+- The "Read it" button is gone. A green ✓ at the top right does the same job: paste a link (or add screenshots or a caption), tap ✓, and the recipe is filled in.
+- It is not saved yet at that point. Review it, then tap ✓ again to save; a short message says so.
+- No migration.
+
 ## v1.8.0 — BBQ & Smoker
 - Recipes has two sections at the top: Kitchen and BBQ & Smoker. Search, stars and tag chips work inside the section you are in, and the app remembers which one you used last.
 - In BBQ & Smoker the notes box is called Smoking notes and sits above the ingredients. An entry can be only a name and notes.
