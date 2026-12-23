@@ -555,7 +555,8 @@ async function onRecipeFiles(e) {
 }
 
 function recipeAddSheet(pre = {}) {
-  const sh = openSheet(`<div class="sheetbar"><button class="ibtn" data-a="closeSheet" aria-label="Close">${ICON.close}</button></div>
+  const sh = openSheet(`<div class="sheetbar"><button class="ibtn" data-a="closeSheet" aria-label="Close">${ICON.close}</button><span class="grow"></span>
+      <button class="ibtn ok" data-a="recipeRead" aria-label="Fill in the recipe">${ICON.check}</button></div>
     <h2>${S.recKind === 'bbq' ? 'Add to BBQ &amp; Smoker' : 'Add a recipe'}</h2>
     <label class="f">Link (optional)</label><input id="r_url" type="text" inputmode="url" placeholder="Paste a link" value="${esc(pre.url || '')}" autocomplete="off">
     <label class="f">Screenshots: add as many as the recipe needs, in order</label>
@@ -564,7 +565,6 @@ function recipeAddSheet(pre = {}) {
     <input id="r_files" type="file" accept="image/*" multiple hidden>
     <label class="f">Caption or recipe text (optional)</label>
     <textarea id="r_text" rows="3" maxlength="8000" placeholder="If the ingredients are written under the video, copy that text and paste it here"></textarea>
-    <div class="actions"><button class="btn primary" data-a="recipeRead">Read it</button></div>
     <button class="tbtn" data-a="recipeManual">${S.recKind === 'bbq' ? 'Type in a recipe or smoking notes' : 'Type it in myself'}</button>`);
   setSheetPhotos(sh, []);
   setSheetOrphans(sh, []);
@@ -1332,6 +1332,7 @@ const A = {
       ingredients: d.draft.ingredients || [], steps: d.draft.steps || [],
       photos: [...(d.link_photo ? [d.link_photo] : []), ...photos],
     }, { isNew: true, warning: d.warning, orphans });
+    if (!d.warning) toast('Filled in. Review it, then tap ✓ to save.');
   }),
   openRecipe: (el) => run(async () => {
     const { recipe } = await api(`/recipes/${el.dataset.id}`);
