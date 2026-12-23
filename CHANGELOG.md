@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.8.2 — One ✓ to add a recipe
+- On Add a recipe, one tap on ✓ now reads the recipe and saves it. No second ✓.
+- If the read failed, looks cut off, or is missing a name, ingredients or steps, it is not saved: the recipe opens so you can fix it, then ✓ saves.
+- No migration.
+
 ## v1.8.1 — Green check on Add a recipe
 - The "Read it" button is gone. A green ✓ at the top right does the same job: paste a link (or add screenshots or a caption), tap ✓, and the recipe is filled in.
 - It is not saved yet at that point. Review it, then tap ✓ again to save; a short message says so.
