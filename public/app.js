@@ -556,7 +556,7 @@ async function onRecipeFiles(e) {
 
 function recipeAddSheet(pre = {}) {
   const sh = openSheet(`<div class="sheetbar"><button class="ibtn" data-a="closeSheet" aria-label="Close">${ICON.close}</button><span class="grow"></span>
-      <button class="ibtn ok" data-a="recipeRead" aria-label="Fill in the recipe">${ICON.check}</button></div>
+      <button class="ibtn ok" data-a="recipeRead" aria-label="Read and save the recipe">${ICON.check}</button></div>
     <h2>${S.recKind === 'bbq' ? 'Add to BBQ &amp; Smoker' : 'Add a recipe'}</h2>
     <label class="f">Link (optional)</label><input id="r_url" type="text" inputmode="url" placeholder="Paste a link" value="${esc(pre.url || '')}" autocomplete="off">
     <label class="f">Screenshots: add as many as the recipe needs, in order</label>
@@ -1332,7 +1332,11 @@ const A = {
       ingredients: d.draft.ingredients || [], steps: d.draft.steps || [],
       photos: [...(d.link_photo ? [d.link_photo] : []), ...photos],
     }, { isNew: true, warning: d.warning, orphans });
-    if (!d.warning) toast('Filled in. Review it, then tap ✓ to save.');
+    if (d.warning) return; // the editor shows what went wrong; nothing is saved
+    const missing = [['name', d.draft.title], ['ingredients', d.draft.ingredients?.length], ['steps', d.draft.steps?.length]].filter((x) => !x[1]).map((x) => x[0]);
+    if (missing.length) { toast(`Not saved yet: no ${missing.join(' or ')} found. Fix it, then tap ✓.`); return; }
+    busy('Saving…');
+    try { await A.recipeSave(document.querySelector('#sheetRoot [data-a="recipeSave"]')); } finally { busy(''); } // if saving fails, the editor stays open
   }),
   openRecipe: (el) => run(async () => {
     const { recipe } = await api(`/recipes/${el.dataset.id}`);
