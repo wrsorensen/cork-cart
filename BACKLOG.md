@@ -48,6 +48,11 @@ Current version: v1.7.0. Items are in rough priority order; Will decides what is
 - **Add to calendar** for recipes (pick a day to cook it) once the Calendar feature exists. Related: the star ("try soon") on recipes is built in v1.1.0.
 - **Own address:** Will's site is **purosvagos.com** (with an "s"). Plan: `cork-cart.purosvagos.com` on the one Worker (Workers -> Settings -> Domains & Routes -> Add custom domain); both phones re-install after. Not started. Dev/final split is parked.
 
+## Production version for other families (backlog, Will, Dec 22) - do not build yet
+- One app where each family has its own separate database; members join by invite. The current household moves in first, by copy, with nothing lost.
+- Undecided: whether to share the app at all. Settle that before any work starts.
+- Will has the full handoff document (design, data move, build order, open decisions).
+
 ## Smaller ideas
 - Copy/share the shopping list as text (Alysha has the app, so low priority).
 - H-E-B product index from H-E-B's public sitemaps (siteindex.xml -> productSitemap 1-3): search by name, save the exact product page link on the item. Idea came from a handoff Will pasted (another AI wrote it); UNVERIFIED: sitemap contents/terms of use, index size vs Cloudflare free-tier limits, and whether it beats the plain H-E-B search link. Revisit after testing v0.1.11's Find at H-E-B button. Needs Will's OK before any other AI also edits this repo.
