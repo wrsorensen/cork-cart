@@ -1,0 +1,52 @@
+const { chromium } = require('playwright');
+const B='http://localhost:8787';let fails=0;const ok=(c,m)=>{console.log(c?'PASS':'FAIL',m);if(!c)fails++};
+const call=async(p,m='GET',b,c)=>{const r=await fetch(B+p,{method:m,headers:{'content-type':'application/json',...(c?{cookie:c}:{})},body:b?JSON.stringify(b):undefined});const sc=r.headers.get('set-cookie');return {s:r.status,j:await r.json().catch(()=>({})),ck:sc&&sc.split(';')[0]}};
+const pad=n=>String(n).padStart(2,'0');
+(async()=>{
+ const w=(await call('/api/login','POST',{userId:1,pin:'1234'})).ck,a=(await call('/api/login','POST',{userId:2,pin:'5678'})).ck;
+ const day='2199-0'+(1+Math.floor(Math.random()*9))+'-1'+Math.floor(Math.random()*9);
+ const tot=async(c,id)=>{const j=(await call('/api/water?day='+day,'GET',null,c)).j;return Object.values(j.totals[id]).reduce((x,y)=>x+y,0)};
+ ok((await call('/api/water/total','PUT',{day,total:40})).s===401,'needs login');
+ ok((await call('/api/water/total','PUT',{day,total:-1},w)).s===400,'negative rejected');
+ ok((await call('/api/water/total','PUT',{day,total:9999},w)).s===400,'too big rejected');
+ ok((await call('/api/water/total','PUT',{day:'bad',total:8},w)).s===400,'bad day rejected');
+ await call('/api/water','POST',{oz:8,day,period:'morning'},w);await call('/api/water','POST',{oz:8,day,period:'afternoon'},w);await call('/api/water','POST',{oz:8,day,period:'evening'},w);
+ await call('/api/water','POST',{oz:16,day,period:'afternoon'},a);
+ ok(await tot(w,1)===24,'start 24');
+ ok((await call('/api/water/total','PUT',{day,total:40},w)).s===200&&await tot(w,1)===40,'set to 40 (raise)');
+ await call('/api/water/total','PUT',{day,total:16},w);ok(await tot(w,1)===16,'set to 16 (lower) - fix after the fact');
+ ok(await tot(a,2)===16,"Alysha's total untouched");
+ await call('/api/water/total','PUT',{day,total:0},w);ok(await tot(w,1)===0,'set to 0 clears');
+ await call('/api/water/total','PUT',{day,total:130},w);
+ const j=(await call('/api/water?day='+day,'GET',null,w)).j;ok(j.streaks[1]>=1,'over goal counts for streak ('+j.streaks[1]+')');
+ // UI
+ const today=new Date();const td=`${today.getFullYear()}-${pad(today.getMonth()+1)}-${pad(today.getDate())}`;
+ await call('/api/water/total','PUT',{day:td,total:40},w);await call('/api/water/total','PUT',{day:td,total:0},a);
+ const br=await chromium.launch();
+ for(const scheme of ['light','dark']){
+  const ctx=await br.newContext({colorScheme:scheme,viewport:{width:390,height:780},deviceScaleFactor:1.5,hasTouch:true,isMobile:true});
+  const p=await ctx.newPage();const errs=[];p.on('pageerror',x=>errs.push(x.message));
+  await p.goto(B+'/');await p.waitForSelector('[data-a=pickUser]');
+  await p.click('[data-a=pickUser]:has-text("Will")');await p.fill('#a_pin','1234');await p.click('[data-a=doLogin]');
+  await p.waitForSelector('.wline');await p.waitForTimeout(900);
+  const fills=await p.$$eval('.wline.me .wbar i',e=>e.map(x=>x.style.width));
+  ok(fills.join()==='100%,25%,0%','40 of 96: first segment full, 8 of 32 in second -> '+fills.join());
+  ok((await p.$$('.wline.me .wtick')).length<=1,'at most one pace tick per bar');
+  await p.screenshot({path:process.argv[2]+`/water_${scheme}.png`});
+  await p.click('.wline.me .wtotb');await p.waitForSelector('#wAdjN');
+  ok((await p.textContent('#wAdjN'))==='40','sheet shows my total');
+  await p.click('[data-d="-8"]');await p.waitForTimeout(500);
+  ok((await p.textContent('#wAdjN'))==='32','minus 8 -> 32');
+  await p.fill('#wAdjIn','100');await p.click('[data-a=wAdjSet]');await p.waitForTimeout(500);
+  const fills2=await p.$$eval('.wline.me .wbar i',e=>e.map(x=>x.style.width));
+  ok(fills2.join()==='100%,100%,100%'&&/100\/96/.test(await p.textContent('.wline.me')),'100 oz: all three full, shows 100/96 ✓ -> '+fills2.join());
+  await p.screenshot({path:process.argv[2]+`/water_sheet_${scheme}.png`});
+  await p.click('.sheet [data-a=closeSheet]:has-text("Done")');
+  await p.click('[data-a=drink]');await p.waitForTimeout(600);
+  ok(/108\/96/.test(await p.textContent('.wline.me')),'+8 button still works -> 108');
+  await p.click('[data-a=undrink]');await p.waitForTimeout(600);
+  ok(errs.length===0,'no page errors '+errs.join('|'));
+  await call('/api/water/total','PUT',{day:td,total:40},w);await ctx.close();
+ }
+ await br.close();console.log(fails?fails+' FAILED':'ALL PASS');process.exit(fails?1:0);
+})().catch(e=>{console.error(e);process.exit(1)});

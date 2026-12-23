@@ -1,0 +1,9 @@
+const http=require('http'),fs=require('fs');
+http.createServer((req,res)=>{
+  console.log('SITE',req.url,req.headers['user-agent']);
+  if(req.url==='/good'){res.setHeader('content-type','text/html');return res.end(`<html><head><title>x</title><meta property="og:site_name" content="Test Kitchen"><script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite"},{"@type":"Recipe","name":"Skillet Chicken &amp; Rice","description":"Easy weeknight dinner.","image":["/dish.jpg"],"recipeYield":["4 servings"],"recipeIngredient":["2 cups cooked rice","1 lb chicken thighs","3 cloves garlic, minced","1 (14 oz) can diced tomatoes","Salt"],"recipeInstructions":[{"@type":"HowToStep","text":"Brown the chicken."},{"@type":"HowToSection","itemListElement":[{"@type":"HowToStep","text":"Add garlic and tomatoes."},{"@type":"HowToStep","text":"Simmer 20 minutes."}]}]}]}</script></head><body></body></html>`);}
+  if(req.url==='/good2'){res.setHeader('content-type','text/html');return res.end('<html><head><meta property="og:site_name" content="Second Kitchen"><script type="application/ld+json">{"@type":"Recipe","name":"Cheesesteak Peppers Skillet","image":"/dish.jpg","recipeIngredient":["1 lb ribeye, sliced","2 bell peppers","1 onion","6 slices provolone"],"recipeInstructions":["Sear the beef.","Cook the peppers and onion.","Melt the provolone on top."]}</script></head></html>');}
+  if(req.url==='/ogonly'){res.setHeader('content-type','text/html');return res.end('<html><head><meta property="og:title" content="Cool Pasta Reel"><meta property="og:image" content="/dish.jpg"></head></html>');}
+  if(req.url==='/dish.jpg'){res.setHeader('content-type','image/jpeg');return res.end(fs.readFileSync(process.argv[2]+'/borrowed.jpg'));}
+  res.statusCode=403;res.end('login required');
+}).listen(8797);

@@ -1,0 +1,33 @@
+const { chromium } = require('playwright');
+const B='http://localhost:8787';let fails=0;const ok=(c,m)=>{console.log(c?'PASS':'FAIL',m);if(!c)fails++};
+(async()=>{const br=await chromium.launch();
+for(const scheme of ['light','dark']){
+ const ctx=await br.newContext({colorScheme:scheme,viewport:{width:390,height:780},deviceScaleFactor:1.5,hasTouch:true,isMobile:true});
+ const p=await ctx.newPage();const errs=[];p.on('pageerror',x=>errs.push(x.message));
+ await p.goto(B+'/');await p.waitForSelector('[data-a=pickUser]');
+ await p.click('[data-a=pickUser]:has-text("Will")');await p.fill('#a_pin','1234');await p.click('[data-a=doLogin]');
+ await p.waitForSelector('#tabs:not([hidden])');await p.click('#who');await p.waitForSelector('.prow');
+ ok((await p.$$('.prow')).length===5,'five section rows');
+ ok((await p.$$('.pbody:not([hidden])')).length===0,'all collapsed at first');
+ await p.waitForTimeout(600);
+ ok(/On|Off|Blocked|Not supported|Add to Home/.test(await p.textContent('#ps_notif')),'notifications summary filled: '+await p.textContent('#ps_notif'));
+ ok((await p.textContent('#ps_water')).includes('oz'),'water summary: '+await p.textContent('#ps_water'));
+ const r0=await p.$eval('.prow','e=>e.getBoundingClientRect().height');ok(r0>=60,'row tap height '+Math.round(r0));
+ await p.screenshot({path:process.argv[2]+`/profile_closed_${scheme}.png`});
+ await p.click('[data-s=water]');ok((await p.$$('.pbody:not([hidden])')).length===1&&await p.isVisible('#w_goal'),'water opens');
+ await p.click('[data-s=nolist]');ok((await p.$$('.pbody:not([hidden])')).length===1&&!(await p.isVisible('#w_goal'))&&await p.isVisible('#nl_new'),'only one open at a time');
+ await p.fill('#nl_new','test-item-'+scheme);await p.press('#nl_new','Enter');await p.waitForTimeout(700);
+ ok(await p.isVisible('#nl_new')&&(await p.textContent('#nl_list')).includes('test-item-'+scheme),'adding to no list keeps section open');
+ ok((await p.textContent('#ps_nolist')).includes('item'),'no-list summary count: '+await p.textContent('#ps_nolist'));
+ await p.screenshot({path:process.argv[2]+`/profile_open_${scheme}.png`});
+ await p.click('#nl_list .nlrow:has-text("test-item-'+scheme+'") [data-a=delNo]');await p.waitForTimeout(600);
+ await p.click('[data-s=notif]');await p.waitForSelector('#np .nrow');ok((await p.$$('#np .nrow')).length===4,'notification switches (4) inside section');
+ await p.click('[data-s=notif]');ok((await p.$$('.pbody:not([hidden])')).length===0,'tap again collapses');
+ await p.click('[data-s=cal]');ok(await p.isVisible('#cal_url'),'calendar link opens');
+ await p.click('[data-s=tools]');ok(await p.isVisible('[data-a=checkSearch]'),'tools opens');
+ ok(await p.isVisible('[data-a=logout]'),'Sign out still there at the bottom');
+ const y1=await p.$eval('[data-a=logout]','e=>e.getBoundingClientRect().top'),y2=await p.$eval('.psecs','e=>e.getBoundingClientRect().top');ok(y1>y2,'Sign out below the sections');
+ await p.click('.sheet [data-a=closeSheet]');await p.click('#who');await p.waitForSelector('.prow');
+ ok((await p.$$('.pbody:not([hidden])')).length===0,'reopening Profile starts collapsed');
+ ok(errs.length===0,'no page errors '+errs.join('|'));await ctx.close();}
+await br.close();console.log(fails?fails+' FAILED':'ALL PASS');process.exit(fails?1:0)})().catch(e=>{console.error(e);process.exit(1)});

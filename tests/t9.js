@@ -1,0 +1,44 @@
+const { chromium } = require('playwright');
+const SP = process.argv[2];
+const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m); if(!c) process.exitCode=1;};
+(async()=>{const b=await chromium.launch();const errs=[];const ctx=await b.newContext({viewport:{width:390,height:844},deviceScaleFactor:1.5,hasTouch:true,isMobile:true});const p=await ctx.newPage();
+p.on('pageerror',e=>errs.push(e.message));p.on('console',m=>{if(m.type()==='error'&&!/40[13]|404|50[23]/.test(m.text()))errs.push(m.text())});
+await p.goto('http://localhost:8787/');await p.waitForSelector('[data-a=pickUser]');await p.click('[data-a=pickUser]:has-text("Will")');await p.fill('#a_pin','1234');await p.click('[data-a=doLogin]');
+await p.waitForSelector('.srow');
+ok(await p.locator('#addForm [data-a=shopCam]').count()===1 && await p.locator('#addForm [data-a=shopPick]').count()===1,'camera + gallery icons next to the add bar');
+ok((await p.getAttribute('#shopCam','capture'))==='environment','camera input opens the camera');
+const before=await p.locator('.srow').count();
+// full path through the Worker -> fake Claude
+await p.setInputFiles('#shopCam',SP+'/label.jpg');await p.waitForSelector('.scanrow');
+ok(/shopping list/.test(await p.textContent('.sheet h2')),'sheet says: Looks like a shopping list');
+const rows=await p.locator('.scanrow').count(); ok(rows===4,'4 items read from the photo');
+const milk=p.locator('.scanrow:has(input[value="Milk"])');
+ok(!(await milk.locator('input[type=checkbox]').isChecked()) && /on list/.test(await milk.textContent()),'"Milk" is already on the list -> unticked + marked');
+await p.screenshot({path:SP+'/scan_list.png'});
+// rename one, tick the already-on-list Milk on purpose, leave Paper towels unticked (it is on the list), add
+await p.locator('.scanrow:has(input[value="Rotisserie chicken"]) .sn').fill('Zucchini');
+await milk.locator('input[type=checkbox]').check();
+ok(!(await p.locator('.scanrow:has(input[value="Paper towels"]) input[type=checkbox]').isChecked()),'Paper towels (already on list) stays unticked');
+await p.click('[data-a=addScanned]');
+await p.waitForFunction(()=>!document.querySelector('.sheet'));
+await p.waitForFunction((n)=>document.querySelectorAll('.srow').length===n+3,before);
+ok(true,'added the 3 checked items ('+before+' -> '+(await p.locator('.srow').count())+')');
+const names=(await p.locator('.sname').allTextContents()).map(x=>x.trim());
+ok(names.some(n=>n.startsWith('Zucchini'))&&names.some(n=>n.startsWith('Pineapple')),'edited name + ticked items saved');
+ok((await p.locator('.srow:has-text("Milk") .badge:has-text("2")').count())>=1,'quantity carried over (Milk 2)');
+// fridge + unknown + nothing-low via intercept
+await p.route('**/api/shop/scan',r=>r.fulfill({json:{kind:'fridge',items:[{name:'Eggs',qty:null},{name:'Butter',qty:null}],note:'Both look almost empty.'}}));
+await p.setInputFiles('#shopPick',SP+'/label.jpg');await p.waitForSelector('.scanrow');
+ok(/Fridge/.test(await p.textContent('.sheet h2')) && /almost empty/.test(await p.textContent('.sheet')),'fridge result shows its heading + note');
+await p.click('[data-a=closeSheet]');
+await p.unroute('**/api/shop/scan');
+await p.route('**/api/shop/scan',r=>r.fulfill({json:{kind:'fridge',items:[],note:'Nothing looks low.'}}));
+await p.setInputFiles('#shopPick',SP+'/label.jpg');await p.waitForSelector('.sheet .empty');
+ok(await p.locator('[data-a=addScanned]').count()===0,'nothing found -> no Add button, just the note');
+await p.screenshot({path:SP+'/scan_empty.png'});
+await p.click('[data-a=closeSheet]');
+await p.unroute('**/api/shop/scan');
+await p.route('**/api/shop/scan',r=>r.fulfill({status:502,json:{error:"Couldn't read the photo (test)."}}));
+await p.setInputFiles('#shopPick',SP+'/label.jpg');await p.waitForSelector('#toast.show');
+const tt=await p.textContent('#toast'); console.log('toast:',tt); ok(/read the photo/.test(tt),'API failure shows a friendly message');
+console.log('errors',JSON.stringify(errs));await b.close();})();
