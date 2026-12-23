@@ -2,6 +2,10 @@ name = "cork-cart"
 main = "src/worker.js"
 compatibility_date = "2025-09-01"
 
+# Cloudflare's branch builds (wrangler preview) need this block to exist. Empty on purpose: a branch preview
+# gets no database or photos, so it can never touch the live data. It does not affect production deploys.
+previews = {}
+
 [assets]
 directory = "./public"
 binding = "ASSETS"
