@@ -48,10 +48,10 @@ Current version: v1.7.0. Items are in rough priority order; Will decides what is
 - **Add to calendar** for recipes (pick a day to cook it) once the Calendar feature exists. Related: the star ("try soon") on recipes is built in v1.1.0.
 - **Own address:** Will's site is **purosvagos.com** (with an "s"). Plan: `cork-cart.purosvagos.com` on the one Worker (Workers -> Settings -> Domains & Routes -> Add custom domain); both phones re-install after. Not started. Dev/final split is parked.
 
-## Production version for other families (backlog, Will, Dec 22) - do not build yet
-- One app where each family has its own separate database; members join by invite. The current household moves in first, by copy, with nothing lost.
-- Undecided: whether to share the app at all. Settle that before any work starts.
-- Will has the full handoff document (design, data move, build order, open decisions).
+## Friends version (backlog, Will, Dec 22) - do not build yet
+- A second, separate live app for invited friends: Cloudflare sign-in, several people per family, invites, each family's data kept in its own database.
+- This app and its link stay exactly as they are. The friends app gets its own repository, databases and photos.
+- Will has the full handoff document (design, sign-in, first version, build order, open decisions).
 
 ## Smaller ideas
 - Copy/share the shopping list as text (Alysha has the app, so low priority).
