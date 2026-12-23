@@ -3,7 +3,7 @@
 
 import { buildPushPayload } from '@block65/webcrypto-web-push';
 
-const VERSION = '1.7.0';
+const VERSION = '1.8.0';
 const MAX_USERS = 2;
 const enc = new TextEncoder();
 
@@ -799,13 +799,14 @@ route('POST', '/api/recipes/read', async ({ env, body }) => {
   return { draft, source, link_photo: linkPhoto, warning: warnings.join(' ') || null };
 });
 
+const recipeKind = (v) => (v === 'bbq' ? 'bbq' : 'kitchen'); // the two Recipes sections
 route('GET', '/api/recipes', async ({ env }) => ({
-  recipes: (await env.DB.prepare('SELECT id, title, source_url, source_name, ingredients, notes, tags, photos, added_by, updated_at, starred FROM recipes ORDER BY starred DESC, updated_at DESC').all()).results.map((r) => {
+  recipes: (await env.DB.prepare('SELECT id, title, source_url, source_name, ingredients, notes, tags, photos, added_by, updated_at, starred, kind FROM recipes ORDER BY starred DESC, updated_at DESC').all()).results.map((r) => {
     const ing = jparse(r.ingredients);
     const tags = jparse(r.tags);
     return {
       id: r.id, title: r.title, source_url: r.source_url, source_name: r.source_name, added_by: r.added_by, updated_at: r.updated_at,
-      cover: jparse(r.photos)[0] || null, ing_count: ing.length, tags, starred: r.starred ? 1 : 0,
+      cover: jparse(r.photos)[0] || null, ing_count: ing.length, tags, starred: r.starred ? 1 : 0, kind: r.kind,
       text: `${r.title} ${tags.join(' ')} ${ing.join(' ')} ${r.notes || ''} ${r.source_name || ''}`.toLowerCase().slice(0, 4000), // for the broad search
     };
   }),
@@ -836,9 +837,9 @@ route('POST', '/api/recipes', async ({ env, user, body }) => {
   let tags = cleanTags(body.tags);
   if (!tags.length) tags = await makeTags(env, title, ingList, str(body.notes, 600));
   const r = await env.DB.prepare(
-    'INSERT INTO recipes (title, source_url, source_name, description, ingredients, steps, notes, photos, suggestions, added_by, created_at, updated_at, tags) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)'
+    'INSERT INTO recipes (title, source_url, source_name, description, ingredients, steps, notes, photos, suggestions, added_by, created_at, updated_at, tags, kind) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
   )
-    .bind(title, normalizeUrl(body.source_url), str(body.source_name, 60), str(body.description, 300), JSON.stringify(strList(body.ingredients, 80, 200)), JSON.stringify(strList(body.steps, 60, 1000)), str(body.notes, 1000), JSON.stringify(photoList(body.photos)), (() => { const s = cleanSuggestions(body.suggestions); return s ? JSON.stringify(s) : null; })(), user.id, t, t, JSON.stringify(tags))
+    .bind(title, normalizeUrl(body.source_url), str(body.source_name, 60), str(body.description, 300), JSON.stringify(strList(body.ingredients, 80, 200)), JSON.stringify(strList(body.steps, 60, 1000)), str(body.notes, 4000), JSON.stringify(photoList(body.photos)), (() => { const s = cleanSuggestions(body.suggestions); return s ? JSON.stringify(s) : null; })(), user.id, t, t, JSON.stringify(tags), recipeKind(body.kind))
     .run();
   return { id: r.meta.last_row_id };
 });
@@ -854,7 +855,8 @@ route('PATCH', '/api/recipes/:id', async ({ env, params, body }) => {
   }
   if ('source_url' in body) f.source_url = normalizeUrl(body.source_url);
   if ('description' in body) f.description = str(body.description, 300);
-  if ('notes' in body) f.notes = str(body.notes, 1000);
+  if ('notes' in body) f.notes = str(body.notes, 4000);
+  if ('kind' in body) f.kind = recipeKind(body.kind);
   if ('tags' in body) {
     let tags = cleanTags(body.tags);
     if (!tags.length) { // empty means "suggest some"

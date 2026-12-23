@@ -1,10 +1,10 @@
-# Cork & Cart — v1.7.0
+# Cork & Cart — v1.8.0
 
 A private shared app for two people (Will and Alysha): shopping lists, recipes, wine/liquor ratings, and to-dos. Installs on both Android and iPhone as a home-screen app.
 
 ## What it does
 - **Shop** — lists per store, tap to check off, slim rows with colour icons, add items by typing or from a **product photo or barcode** (reads the name, borrows a product picture), tap a row for the item card (photo, notes, **Find at H-E-B** link). Items added from a recipe say **"for [recipe]"** and can be removed together.
-- **Recipes** — save from **screenshots** (several per recipe), a **link**, or a **pasted caption**; Android **Share to Cork & Cart**; ingredients to the shopping list with a **no list** warning and swap suggestions; **find a similar recipe online** (results saved with the recipe); broad **search with category words and quick-filter chips**.
+- **Recipes** — two sections, **Kitchen** and **BBQ & Smoker** (outdoor recipes plus smoking notes); save from **screenshots** (several per recipe), a **link**, or a **pasted caption**; Android **Share to Cork & Cart**; ingredients to the shopping list with a **no list** warning and swap suggestions; **find a similar recipe online** (results saved with the recipe); broad **search with category words and quick-filter chips**.
 - **Wine** — scan a label (crop, then it reads the details), rate Great / Good / Okay / No separately, **Rated / To Try** lists, a verdict screen when you scan something you have already rated.
 - **Calendar** — shared events (month view, add/edit/delete, all-day or timed), **Add to calendar** from a recipe, and a private **subscribe link** (Profile) for Google / iPhone Calendar (view only).
 - **Home** — water tracker (tap +8 oz; morning 7–12, afternoon 12–5, evening 5–10; each person has their own daily goal, both can see both) and a To-Do card that opens the full To-Do list.
@@ -29,7 +29,7 @@ A private shared app for two people (Will and Alysha): shopping lists, recipes, 
 **Every update:** a push to `main` deploys by itself (Cloudflare Workers Builds, about a minute); there is no Build click. After a push, fully close and reopen the app and tap your name to confirm the version.
 
 ## Database changes
-`migrations/0001`–`0013` are applied to the live D1 database. Add future changes as `0014_*.sql` and so on. Apply them with `npm run db:remote` (command line) or run the SQL in the Cloudflare D1 console and add a row to `d1_migrations`.
+`migrations/0001`–`0016` are applied to the live D1 database; `0017` must be applied before v1.8.0 is deployed. Add future changes as `0018_*.sql` and so on. Apply them with `npm run db:remote` (command line) or run the SQL in the Cloudflare D1 console and add a row to `d1_migrations`.
 
 ## Local development
 `npm install`, create `.dev.vars` (`SETUP_CODE`, `ANTHROPIC_API_KEY`), `npm run db:local`, `npm run dev`. `.dev.vars` is git-ignored. **Never commit keys.**

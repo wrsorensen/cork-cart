@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.8.0 — BBQ & Smoker
+- Recipes has two sections at the top: Kitchen and BBQ & Smoker. Search, stars and tag chips work inside the section you are in, and the app remembers which one you used last.
+- In BBQ & Smoker the notes box is called Smoking notes and sits above the ingredients. An entry can be only a name and notes.
+- Every recipe has a Section picker, so existing recipes can be moved. All existing recipes start in Kitchen.
+- Recipe notes can now be 4,000 characters (was 1,000).
+- Needs migration 0017 (adds `kind` to recipes).
+
 ## v1.7.0 — Dashboard redesign
 - Home order: Coming up, To-Do, then one slim water line ("💧 Will 40/96 · Alysha 64/96") that opens the Water screen.
 - Two floating buttons on Home (bottom right, above the tab bar): 💬 Chat and 💧 Water. Water's halo is your day's progress ring (green at goal). Chat shows an unread count and a preview bubble of the newest message; both clear once you open chat.
