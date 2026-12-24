@@ -550,3 +550,13 @@ body[data-tab=home] main#view { padding-bottom: calc(190px + env(safe-area-inset
 /* v1.8.3: which shopping list gets a recipe's ingredients */
 .listpick { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
 .listpick .btn { min-height: 52px; font-size: 17px; background: var(--card); color: var(--fg); }
+
+/* v1.9.0: save for later */
+.srow .lbtn { flex: none; width: 44px; height: 44px; color: var(--muted); }
+.srow.later { padding-left: 10px; }
+.srow.later .sname { font-weight: 500; }
+.srow.later .lbtn { color: var(--accent-ink); }
+.laterh { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; margin-top: 10px; padding: 0 10px; border: 0; background: none; color: var(--muted); font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
+.laterh span:first-of-type { flex: 1; }
+.laterh .chev { transition: transform .15s; }
+.laterh.open .chev { transform: rotate(90deg); }

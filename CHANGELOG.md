@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.9.0 — Save for later
+- Every item still to buy has a small clock on its row. Tap it and the item moves to **Saved for later**, a folded section under the list, so only this trip's items show. Tap the arrow there to put one back, or "Put all back on the list".
+- Saved items are shared like the rest of the list, and clearing the cart never touches them.
+- Adding a recipe's ingredients no longer treats a saved item as already on the list; it is marked "in later" and stays ticked.
+- Needs migration 0018 (adds `later` to shop_items).
+
 ## v1.8.3 — Pick the list for recipe ingredients
 - Adding a recipe's ingredients now asks which shopping list first (Grocery, Liquor, BBQ, or whatever lists you have). Before, they went to whichever list was last open in Shop.
 - With only one shopping list there is nothing to ask, so it goes straight to the ingredients.
