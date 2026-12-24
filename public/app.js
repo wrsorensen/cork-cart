@@ -6,7 +6,7 @@ const S = {
   lists: { shop: [], todo: [] },
   cur: { shop: null, todo: null },
   tab: 'shop',
-  items: [], todos: [], wines: [],
+  items: [], laterOpen: false, todos: [], wines: [],
   todoFilter: 'all',
   calY: null, calM: null, calSel: null, events: [],
   water: null, todoOpen: null,
@@ -383,14 +383,17 @@ async function refreshShop() {
 function renderShop() {
   const el = $('#items');
   if (!el) return;
-  const open = S.items.filter((i) => !i.checked);
+  const open = S.items.filter((i) => !i.checked && !i.later);
+  const later = S.items.filter((i) => !i.checked && i.later);
   const done = S.items.filter((i) => i.checked);
-  const row = (i) => `<div class="srow ${i.checked ? 'done' : ''}" data-a="editShop" data-id="${i.id}">
-      <button class="check" data-a="toggleShop" data-id="${i.id}" aria-label="Toggle ${esc(i.name)}"></button>
+  const row = (i) => `<div class="srow ${i.checked ? 'done' : i.later ? 'later' : ''}" data-a="editShop" data-id="${i.id}">
+      ${i.later ? '' : `<button class="check" data-a="toggleShop" data-id="${i.id}" aria-label="Toggle ${esc(i.name)}"></button>`}
       <span class="sico ${shopIconKey(i) ? '' : 'none'}">${iconSvg(shopIconKey(i) || 'cart')}</span>
       <div class="smain"><div class="sname">${esc(i.name)}${i.qty ? ` <span class="badge">${esc(i.qty)}</span>` : ''}${i.staple ? ' <span class="star">★</span>' : ''}</div>${i.recipe_title ? `<div class="rtag">for ${esc(i.recipe_title)}</div>` : ''}</div>
-      <span class="swho" title="${i.checked && i.checked_by ? 'got it' : 'added'} by ${esc(userName(i.checked && i.checked_by ? i.checked_by : i.added_by))}">${esc(initial(i.checked && i.checked_by ? i.checked_by : i.added_by))}</span></div>`;
+      <span class="swho" title="${i.checked && i.checked_by ? 'got it' : 'added'} by ${esc(userName(i.checked && i.checked_by ? i.checked_by : i.added_by))}">${esc(initial(i.checked && i.checked_by ? i.checked_by : i.added_by))}</span>
+      ${i.checked ? '' : `<button class="ibtn lbtn" data-a="laterShop" data-id="${i.id}" aria-label="${i.later ? 'Put back on the list' : 'Save for later'}: ${esc(i.name)}">${i.later ? ICON.putBack : ICON.clock}</button>`}</div>`;
   el.innerHTML = (open.length ? open.map(row).join('') : '<div class="empty">Nothing on the list 🎉</div>') +
+    (later.length ? `<button class="laterh ${S.laterOpen ? 'open' : ''}" data-a="laterToggle" aria-expanded="${S.laterOpen}">${ICON.clock}<span>Saved for later (${later.length})</span><span class="chev">›</span></button>${S.laterOpen ? `${later.map(row).join('')}<button class="tbtn" data-a="laterAllBack">Put all back on the list</button>` : ''}` : '') +
     (done.length ? `<div class="section-h">In the cart (${done.length})</div>${done.map(row).join('')}` : '');
   $('#itemsFoot').innerHTML = done.length ? `<button class="tbtn" data-a="clearChecked">Clear checked items</button>` : '';
 }
@@ -417,12 +420,15 @@ async function onShopPhoto(e) {
 }
 function photoItemSheet(d) {
   const list = S.lists.shop.find((l) => l.id === S.cur.shop);
-  const onList = d.name && S.items.some((i) => i.name.trim().toLowerCase() === d.name.trim().toLowerCase());
+  const same = d.name ? S.items.filter((i) => i.name.trim().toLowerCase() === d.name.trim().toLowerCase()) : [];
+  const onList = same.some((i) => !i.later);
+  const isLater = !onList && same.length > 0;
   const sh = openSheet(`<div class="sheetbar"><button class="ibtn" data-a="closeSheet" aria-label="Close">${ICON.close}</button></div>
     ${d.photo_key ? `<div id="p_photo"><img class="photo" src="/api/photo/${esc(d.photo_key)}" alt="Product photo"><button class="tbtn" data-a="removePhoto">Remove photo</button></div>` : ''}
     ${d.borrowed ? '<p class="drafts">Picture borrowed from Open Food Facts.</p>' : ''}
     ${d.warning ? `<div class="warnbox">${esc(d.warning)}</div>` : ''}
     ${onList ? '<p class="drafts">Already on your list. Add it again if you want a second one.</p>' : ''}
+    ${isLater ? '<p class="drafts">You have this in Saved for later. You can put it back from there instead.</p>' : ''}
     <label class="f">Item</label><input id="p_name" type="text" value="${esc(d.name || '')}" maxlength="120" placeholder="What is it?" autocomplete="off">
     <label class="f">Quantity / note</label><input id="p_qty" type="text" maxlength="30" placeholder="optional, e.g. 2">
     <div class="actions"><button class="btn primary" data-a="addPhotoItem">Add to ${esc(list ? list.name : 'list')}</button></div>`);
@@ -723,7 +729,9 @@ function listChooser() {
 async function ingredientPicker(title, lines, listId) {
   const list = S.lists.shop.find((l) => l.id === listId);
   if (!list) { toast('Add a shopping list first'); return; }
-  const have = new Set((await api(`/shop/${list.id}`).catch(() => ({ items: [] }))).items.map((i) => i.name.trim().toLowerCase()));
+  const onIt = (await api(`/shop/${list.id}`).catch(() => ({ items: [] }))).items;
+  const names = (arr) => new Set(arr.map((i) => i.name.trim().toLowerCase()));
+  const have = names(onIt.filter((i) => !i.later)), saved = names(onIt.filter((i) => i.later)); // saved for later does not count as already on the list
   const rows = lines.map(parseIngredient).map((i) => {
     const dupe = have.has(i.name.toLowerCase());
     const no = dislikedBy(i.line);
@@ -731,7 +739,7 @@ async function ingredientPicker(title, lines, listId) {
     const noText = no.length ? `${whoList.join(' and ')} ${whoList.length === 1 && whoList[0] !== 'You' ? "doesn't" : "don't"} like this` : '';
     return `<div class="pickrow" data-avoid="${esc(no.map((n) => n.item).join('|'))}"><div class="srow scanrow" data-line="${esc(i.line)}"><input type="checkbox" ${dupe || no.length ? '' : 'checked'} aria-label="Add ${esc(i.name)}">
       <input type="text" class="sn" value="${esc(i.name)}" maxlength="100"><input type="text" class="sq" value="${esc(i.qty)}" maxlength="30" placeholder="qty">
-      ${dupe ? '<span class="swho wide">on list</span>' : ''}</div>
+      ${dupe ? '<span class="swho wide">on list</span>' : saved.has(i.name.toLowerCase()) ? '<span class="swho wide">in later</span>' : ''}</div>
       ${no.length ? `<div class="nowarn">⚠ ${esc(noText)} (${esc([...new Set(no.map((n) => n.item))].join(', '))}). <button class="tbtn" data-a="swapIngredient">Suggest a swap</button></div>` : ''}</div>`;
   }).join('');
   const sh = openOverlay(`<div class="sheetbar"><button class="ibtn" data-a="closeOverlay" aria-label="Close">${ICON.close}</button></div>
@@ -1027,6 +1035,8 @@ function eventSheet(ev, { overlay = false } = {}) {
 
 // ---------- wine ----------
 const ICON = {
+  clock: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
+  putBack: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6L4.5 10.5 9 15M4.5 10.5H15a4.5 4.5 0 010 9h-3"/></svg>',
   star: '<svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M12 3.2l2.6 5.5 6 .8-4.4 4.2 1.1 6-5.3-2.9-5.3 2.9 1.1-6L3.4 9.5l6-.8z"/></svg>',
   starOff: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3.2l2.6 5.5 6 .8-4.4 4.2 1.1 6-5.3-2.9-5.3 2.9 1.1-6L3.4 9.5l6-.8z"/></svg>',
   search: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>',
@@ -1527,6 +1537,15 @@ const A = {
     renderShop();
     run(() => api(`/shop/${i.id}`, { method: 'PATCH', body: { checked: !!i.checked } })).then(refreshShop);
   },
+  laterShop: (el) => {
+    const i = S.items.find((x) => x.id === Number(el.dataset.id)); if (!i) return;
+    i.later = i.later ? 0 : 1;
+    renderShop();
+    toast(i.later ? 'Saved for later' : 'Back on the list');
+    run(() => api(`/shop/${i.id}`, { method: 'PATCH', body: { later: !!i.later } })).then(refreshShop);
+  },
+  laterToggle: () => { S.laterOpen = !S.laterOpen; renderShop(); },
+  laterAllBack: () => run(async () => { await api(`/lists/${S.cur.shop}/bring-back`, { method: 'POST', body: {} }); await refreshShop(); toast('All back on the list'); }),
   shopCam: () => $('#shopCam').click(),
   shopPick: () => $('#shopPick').click(),
   addPhotoItem: () => run(async () => {
@@ -1546,8 +1565,8 @@ const A = {
   }),
   removeRecipeItems: (el) => run(async () => {
     const title = el.dataset.title;
-    const n = S.items.filter((i) => i.recipe_title === title && !i.checked).length;
-    if (!confirm(`Remove the ${n} item${n === 1 ? '' : 's'} not in your cart yet for "${title}"?`)) return;
+    const gone = S.items.filter((i) => i.recipe_title === title && !i.checked), n = gone.length;
+    if (!confirm(`Remove the ${n} item${n === 1 ? '' : 's'} not in your cart yet for "${title}"?${gone.some((i) => i.later) ? ' This includes items saved for later.' : ''}`)) return;
     await api('/shop/remove-recipe', { method: 'POST', body: { list_id: S.cur.shop, recipe_title: title } });
     closeSheet(); toast('Removed'); await refreshShop();
   }),

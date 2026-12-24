@@ -3,7 +3,7 @@
 
 import { buildPushPayload } from '@block65/webcrypto-web-push';
 
-const VERSION = '1.8.3';
+const VERSION = '1.9.0';
 const MAX_USERS = 2;
 const enc = new TextEncoder();
 
@@ -511,6 +511,11 @@ route('PATCH', '/api/shop/:id', async ({ env, user, params, body }) => {
   if ('checked' in body) {
     f.checked = bool01(body.checked);
     f.checked_by = body.checked ? user.id : null;
+    if (f.checked) f.later = 0; // in the cart, so no longer saved for later
+  }
+  if ('later' in body) {
+    f.later = bool01(body.later);
+    if (f.later) { f.checked = 0; f.checked_by = null; }
   }
   const u = buildUpdate('shop_items', params.id, f);
   await env.DB.prepare(u.sql).bind(...u.args).run();
@@ -521,6 +526,10 @@ route('DELETE', '/api/shop/:id', async ({ env, params }) => {
   await env.DB.prepare('DELETE FROM shop_items WHERE id=?').bind(params.id).run();
   if (row?.photo_key) await deletePhotos(env, [row.photo_key]);
   return { ok: true };
+});
+route('POST', '/api/lists/:id/bring-back', async ({ env, params }) => {
+  const r = await env.DB.prepare('UPDATE shop_items SET later=0, updated_at=? WHERE list_id=? AND later=1').bind(now(), params.id).run();
+  return { moved: r.meta.changes || 0 };
 });
 route('POST', '/api/lists/:id/clear-checked', async ({ env, params }) => {
   const gone = (await env.DB.prepare('SELECT photo_key FROM shop_items WHERE list_id=? AND checked=1 AND staple=0 AND photo_key IS NOT NULL').bind(params.id).all()).results;
