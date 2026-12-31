@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.9.1 — Calendar Today button
+- Calendar has a **Today** button at the top. It jumps back to the current month and selects today.
+- Start and end times on an event are readable in dark mode (they were near-white text on a white box). They now look like the date fields. Quiet hours times get the same fix.
+- The small calendar and clock icons in those fields now show up in dark mode.
+- No migration.
+
 ## v1.9.0 — Save for later
 - Every item still to buy has a small clock on its row. Tap it and the item moves to **Saved for later**, a folded section under the list, so only this trip's items show. Tap the arrow there to put one back, or "Put all back on the list".
 - Saved items are shared like the rest of the list, and clearing the cart never touches them.

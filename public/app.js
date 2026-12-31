@@ -976,6 +976,7 @@ function showCalendar() {
   view.innerHTML = `<div class="calhead"><button class="ibtn" data-a="calPrev" aria-label="Previous month">‹</button>
       <div class="calttl" id="calTtl"></div>
       <button class="ibtn" data-a="calNext" aria-label="Next month">›</button>
+      <button class="tbtn caltoday" data-a="calToday" aria-label="Go to today">Today</button>
       <button class="ibtn ok" data-a="calAdd" aria-label="Add event">${ICON.plus}</button></div>
     <div id="calGrid"></div><div id="calDay"></div>`;
   renderCalendar();
@@ -1606,6 +1607,7 @@ const A = {
   }),
   calPrev: () => { const d = new Date(S.calY, S.calM - 1, 1); S.calY = d.getFullYear(); S.calM = d.getMonth(); renderCalendar(); refreshCalendar(); },
   calNext: () => { const d = new Date(S.calY, S.calM + 1, 1); S.calY = d.getFullYear(); S.calM = d.getMonth(); renderCalendar(); refreshCalendar(); },
+  calToday: () => { S.calSel = todayStr(); const d = parseYmd(S.calSel); S.calY = d.getFullYear(); S.calM = d.getMonth(); renderCalendar(); refreshCalendar(); },
   calDay: (el) => {
     S.calSel = el.dataset.d;
     const d = parseYmd(S.calSel);
